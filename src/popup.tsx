@@ -1,7 +1,4 @@
-import { sources, type Scope } from './results';
-import { useResults } from './use-results';
-import { permission } from './model';
-import { webUrl } from './shared';
+import { running, searchRows } from './results';
 import {
   Fragment,
   useState,
@@ -12,11 +9,9 @@ import {
 import { createRoot } from 'react-dom/client';
 import {
   AppWindow,
-  ListFilter,
   Sun,
   Moon,
   ArrowDownUp,
-  Undo2,
   ArrowLeft,
   Check,
   CircleAlert,
@@ -130,19 +125,20 @@ function App() {
   const search = useRef<HTMLInputElement>(null);
 
   const currentId = current?.id;
-  const [scope, setScope] = useState<Scope>('any');
-  const [expanded, setExpanded] = useState(new Set<string>());
   const labels = {
-    any: t('全部来源', 'All sources'),
     numbered: t('已编号', 'Numbered'),
     running: t('运行中', 'Open tabs'),
     opened: t('最近打开', 'Recently opened'),
-    bookmark: t('浏览器书签', 'Bookmarks'),
-    closed: t('最近关闭', 'Recently closed'),
   };
   const q = query.trim().toLowerCase();
   const layout = prefs.layout;
-  const results = useResults(mode, scope, q, expanded);
+  const results = q
+    ? searchRows(data, q)
+    : mode === 'numbered'
+      ? slots
+      : mode === 'opened'
+        ? data.opened
+        : running(data);
   const wide = useSyncExternalStore(watchWidth, () => wideWindow.matches);
   const split =
     switching &&
@@ -155,8 +151,7 @@ function App() {
 
   const windows = [...new Set(items.map((r) => r.tab!.windowId))];
   function heading(row: Item) {
-    if (row.group && scope !== 'any') return '';
-    if (row.group) return labels[row.group as Scope];
+    if (q) return row.key ? labels.numbered : labels.running;
     if (mode === 'running' && row.tab)
       return row.other
         ? t('窗口 ', 'Window ') + (windows.indexOf(row.tab.windowId) + 1)
@@ -195,9 +190,6 @@ function App() {
       return false;
     }
     const jumped =
-      ['restore', 'open', 'new-tab', 'new-window', 'web-search'].includes(
-        command,
-      ) ||
       command === 'activate' ||
       command === 'previous-tab' ||
       command.startsWith('switch');
@@ -218,9 +210,7 @@ function App() {
     else void run('set' + key);
   }
   function jump(row: Item) {
-    if (row.sessionId) void run('restore', undefined, { value: row.sessionId });
-    else if (row.kind) void run('open', undefined, { value: row.url });
-    else if (row.key) void run('switch' + row.key);
+    if (row.key) void run('switch' + row.key);
     else void run('activate', row.id);
   }
   useEffect(() => {
@@ -229,7 +219,8 @@ function App() {
         e.defaultPrevented ||
         e.metaKey ||
         e.altKey ||
-        (e.ctrlKey && e.key !== 'Enter') ||
+        e.ctrlKey ||
+        (e.shiftKey && e.key === 'Enter') ||
         edit ||
         document.querySelector('[role=menu]')
       )
@@ -243,9 +234,8 @@ function App() {
       if (e.key === 'Escape') {
         e.preventDefault();
         if (settings) setSettings(false);
-        else if (typing || query || scope !== 'any') {
+        else if (typing || query) {
           setQuery('');
-          setScope('any');
           setError('');
           setCursor(-1);
           search.current?.blur();
@@ -266,7 +256,7 @@ function App() {
         ['ArrowLeft', 'ArrowRight'].includes(e.key)
       ) {
         e.preventDefault();
-        const modes = ['numbered', 'running', 'opened', 'closed'];
+        const modes = ['numbered', 'running', 'opened'];
         setMode(
           modes[
             (modes.indexOf(mode) +
@@ -328,12 +318,7 @@ function App() {
           if (cursor >= 0) assign(keys[cursor]);
           else if (current?.key) window.close();
         } else if (selected) {
-          const row = selected;
-          if (e.ctrlKey || e.shiftKey)
-            void run(e.shiftKey ? 'new-window' : 'new-tab', undefined, {
-              value: row.url,
-            });
-          else jump(row);
+          jump(selected);
         }
       }
     }
@@ -501,40 +486,6 @@ function App() {
         ) : (
           <Kbd>/</Kbd>
         )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <InputGroupButton
-              id="scope"
-              aria-label={t('搜索范围', 'Search scope')}
-              title={labels[scope]}
-              size="xs"
-            >
-              <ListFilter />
-              {scope !== 'any' && labels[scope]}
-            </InputGroupButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            onCloseAutoFocus={(e) => {
-              e.preventDefault();
-              search.current?.focus();
-            }}
-          >
-            {sources.map((key) => (
-              <DropdownMenuItem
-                key={key}
-                data-scope={key}
-                onSelect={() => {
-                  setScope(key);
-                  setCursor(q ? 0 : -1);
-                }}
-              >
-                {labels[key]}
-                {scope === key && <Check className="ml-auto" />}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
       </InputGroupAddon>
     </InputGroup>
   );
@@ -543,7 +494,6 @@ function App() {
       value={mode}
       onValueChange={(value) => {
         setMode(value);
-        setScope('any');
         setCursor(-1);
         setQuery('');
       }}
@@ -557,9 +507,6 @@ function App() {
         </TabsTrigger>
         <TabsTrigger value="opened" data-mode="opened">
           {labels.opened}
-        </TabsTrigger>
-        <TabsTrigger value="closed" data-mode="closed">
-          {labels.closed}
         </TabsTrigger>
       </TabsList>
     </Tabs>
@@ -626,12 +573,6 @@ function App() {
     </DropdownMenu>
   );
 
-  const requestSessions =
-    !assigning &&
-    !data.sessions &&
-    (q
-      ? scope === 'closed'
-      : (scope === 'any' && mode === 'closed') || scope === 'closed');
   if (settings)
     return <Settings prefs={prefs} run={run} back={() => setSettings(false)} />;
   return (
@@ -728,60 +669,10 @@ function App() {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
-                {!q && mode === 'closed' && results.length > 0 && (
-                  <Button
-                    size="icon-sm"
-                    title={t('恢复最近关闭', 'Reopen latest')}
-                    variant="ghost"
-                    onClick={() => jump(results[0])}
-                  >
-                    <Undo2 />
-                  </Button>
-                )}
                 {layoutMenu}
               </div>
             </div>
           </section>
-        )}
-        {requestSessions && (
-          <Empty className="border border-dashed">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Undo2 />
-              </EmptyMedia>
-              <EmptyTitle>{t('最近关闭', 'Recently closed')}</EmptyTitle>
-              <EmptyDescription>
-                {t(
-                  '允许 TabHop 读取并恢复浏览器最近关闭的标签和窗口。你可以随时在设置中撤回授权。',
-                  'Allow TabHop to list and restore recently closed tabs and windows. Revoke access anytime in settings.',
-                )}
-              </EmptyDescription>
-            </EmptyHeader>
-            <Button
-              id="allow-sessions"
-              onClick={async () => {
-                if (!(await permission('sessions')))
-                  setError(
-                    t(
-                      '未获得权限，其他功能仍可使用。',
-                      'Access not granted. Other features remain available.',
-                    ),
-                  );
-                else setError('');
-              }}
-            >
-              {t('启用最近关闭', 'Enable recently closed')}
-            </Button>
-          </Empty>
-        )}
-        {scope === 'bookmark' && !data.bookmarks && (
-          <Button
-            variant="secondary"
-            className="mb-3"
-            onClick={() => permission('bookmarks')}
-          >
-            {t('启用浏览器书签搜索', 'Enable bookmark search')}
-          </Button>
         )}
         {error && (
           <Alert variant="destructive" className="mb-3">
@@ -837,25 +728,12 @@ function App() {
           <div className={cn('results', split && 'split')}>
             <div id="list" className={cn(layout, prefs.size)}>
               {results.map((row, i) => (
-                <Fragment
-                  key={
-                    row.id ??
-                    (row.kind || 'saved') +
-                      (row.sessionId || row.url || row.key)
-                  }
-                >
+                <Fragment key={row.id ?? 'saved' + row.key}>
                   {heading(row) &&
                     (i === 0 || heading(row) !== heading(results[i - 1])) && (
                       <h3 className="section-title">{heading(row)}</h3>
                     )}
                   <TabRow
-                    expanded={expanded.has(row.sessionId!)}
-                    expand={() => {
-                      const next = new Set(expanded);
-                      if (!next.delete(row.sessionId!))
-                        next.add(row.sessionId!);
-                      setExpanded(next);
-                    }}
                     row={row}
                     point={split ? () => setCursor(i) : undefined}
                     cursor={cursor === i}
@@ -869,63 +747,35 @@ function App() {
                   />
                 </Fragment>
               ))}
-              {!requestSessions &&
-                !results.length &&
-                !(q && scope === 'bookmark' && !data.bookmarks) && (
-                  <Empty className="col-span-full border border-dashed">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        {q ? <Search /> : <AppWindow />}
-                      </EmptyMedia>
-                      <EmptyTitle>
-                        {q
-                          ? t('没有匹配的页面', 'No matching tabs')
-                          : mode === 'closed'
-                            ? t('没有最近关闭的页面', 'No recently closed tabs')
-                            : mode === 'running' || mode === 'opened'
-                              ? t('没有运行中的页面', 'No open tabs')
-                              : t('还没有编号的标签页', 'No numbered tabs')}
-                      </EmptyTitle>
-                      <EmptyDescription>
-                        {q
-                          ? t(
-                              '试试其他标题或网址',
-                              'Try a different title or URL',
-                            )
-                          : mode !== 'numbered'
-                            ? null
-                            : t(
-                                '选择上方的数字，给当前页编号',
-                                'Choose a number above to get started',
-                              )}
-                      </EmptyDescription>
-                    </EmptyHeader>
-                    {q && (
-                      <div className="flex flex-wrap justify-center gap-2">
-                        {webUrl(query.trim()) && (
-                          <Button
-                            onClick={() =>
-                              run('new-tab', undefined, { value: query.trim() })
-                            }
-                          >
-                            {t('打开网址', 'Open URL')}
-                          </Button>
-                        )}
-                        <Button
-                          variant="outline"
-                          onClick={async () => {
-                            if (await permission('search'))
-                              void run('web-search', undefined, {
-                                value: query.trim(),
-                              });
-                          }}
-                        >
-                          {t('使用默认搜索引擎', 'Search the web')}
-                        </Button>
-                      </div>
-                    )}
-                  </Empty>
-                )}
+              {!results.length && (
+                <Empty className="col-span-full border border-dashed">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      {q ? <Search /> : <AppWindow />}
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {q
+                        ? t('没有匹配的页面', 'No matching tabs')
+                        : mode === 'running' || mode === 'opened'
+                          ? t('没有运行中的页面', 'No open tabs')
+                          : t('还没有编号的标签页', 'No numbered tabs')}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      {q
+                        ? t(
+                            '试试其他标题、网址或别名',
+                            'Try a different title, URL or alias',
+                          )
+                        : mode !== 'numbered'
+                          ? null
+                          : t(
+                              '选择上方的数字，给当前页编号',
+                              'Choose a number above to get started',
+                            )}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
             </div>
             {split && selected && (
               <aside

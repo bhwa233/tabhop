@@ -1,6 +1,5 @@
 import {
   initial,
-  webUrl,
   pickerBounds,
   type Bounds,
   defaults,
@@ -244,65 +243,6 @@ function perform({
       await chrome.storage.local.set({ prefs: next });
       if (!next.capture) await clearPreviews();
       return;
-    }
-    if (command === 'restore') {
-      if (!value) throw Error(say('记录已失效', 'Session expired'));
-      if (!(await chrome.permissions.contains({ permissions: ['sessions'] })))
-        throw Error(
-          say('请先授权最近关闭功能', 'Allow recently closed tabs first'),
-        );
-      const result = await chrome.sessions.restore(value);
-      const tab = result.tab ?? result.window?.tabs?.find((t) => t.active);
-      if (tab?.id !== undefined) {
-        await activate(s, tab.id);
-      } else if (result.window?.id !== undefined)
-        await chrome.windows.update(result.window.id, { focused: true });
-      return;
-    }
-    if (['open', 'new-tab', 'new-window', 'web-search'].includes(command)) {
-      if (!value || (command !== 'web-search' && !webUrl(value)))
-        throw Error(say('仅支持普通网页', 'Only HTTP(S) pages are supported'));
-      if (
-        command === 'web-search' &&
-        !(await chrome.permissions.contains({ permissions: ['search'] }))
-      )
-        throw Error(say('请先授权外部搜索', 'Allow web search first'));
-      const origin =
-        source !== undefined
-          ? await chrome.tabs.get(source).catch(() => undefined)
-          : undefined;
-      const incognito = origin?.incognito ?? false;
-      if (command === 'new-window') {
-        await chrome.windows.create({ url: value, incognito });
-        return;
-      }
-      if (command === 'open') {
-        const match = byRecency(
-          (await chrome.tabs.query({})).filter(
-            (t) =>
-              t.incognito === incognito && (t.pendingUrl || t.url) === value,
-          ),
-          s.recent,
-        );
-        const found =
-          match.find((t) => t.windowId === origin?.windowId) ?? match[0];
-        if (found?.id !== undefined) return activate(s, found.id, source);
-      }
-      const host = (
-        await chrome.windows.getAll({ windowTypes: ['normal'] })
-      ).filter((w) => w.incognito === incognito);
-      const windowId = (host.find((w) => w.id === origin?.windowId) ?? host[0])
-        ?.id;
-      const url = command === 'web-search' ? 'about:blank' : value;
-      const tab =
-        windowId === undefined
-          ? (await chrome.windows.create({ url, incognito }))?.tabs?.[0]
-          : await chrome.tabs.create({ windowId, url, active: false });
-      if (tab?.id === undefined)
-        throw Error(say('无法打开网页', 'Cannot open page'));
-      if (command === 'web-search')
-        await chrome.search.query({ text: value, tabId: tab.id });
-      return activate(s, tab.id, source);
     }
     if (command === 'purge') return clearPreviews();
     if (command === 'previous-tab') {

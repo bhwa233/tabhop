@@ -1,9 +1,6 @@
 import { useRef, useState, type DragEvent } from 'react';
 import {
   ArrowUpRight,
-  Star,
-  ChevronRight,
-  ChevronDown,
   Copy,
   AppWindow,
   CornerDownLeft,
@@ -11,7 +8,6 @@ import {
   Moon,
   Pencil,
   Pin,
-  RotateCw,
   Volume2,
   VolumeX,
   X,
@@ -42,7 +38,7 @@ import {
 } from '@/components/ui/context-menu';
 
 import { cn } from '@/lib/utils';
-import { keys, webUrl } from './shared';
+import { keys } from './shared';
 import {
   data,
   t,
@@ -55,8 +51,6 @@ import {
 } from './model';
 
 export function Icon({ row, large = false }: { row: Item; large?: boolean }) {
-  if (row.children)
-    return <AppWindow className={large ? 'size-8' : 'size-4'} />;
   return (
     <img
       className={cn(
@@ -179,8 +173,6 @@ export function dropSlot(key: string, run: Run) {
 }
 type RowProps = {
   point?: () => void;
-  expanded: boolean;
-  expand: () => void;
   index: number;
   row: Item;
   cursor: boolean;
@@ -196,18 +188,7 @@ function Status({ row }: { row: Item }) {
   return (
     <span className="status">
       {row.saved && <Link2 aria-label={t('永久绑定', 'Saved')} />}
-      {row.bookmarked && <Star aria-label={t('书签', 'Bookmark')} />}
-      {row.timestamp && (
-        <time title={new Date(row.timestamp).toLocaleString()}>
-          {new Date(row.timestamp).toLocaleString(data.en ? 'en' : 'zh-CN', {
-            month: 'numeric',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
-        </time>
-      )}
-      {!tab && !row.kind && t('未打开', 'Closed')}
+      {!tab && t('未打开', 'Closed')}
       {row.other && <ArrowUpRight aria-label={t('其他窗口', 'Other window')} />}
       {tab && data.prefs.status && (
         <>
@@ -247,8 +228,6 @@ export function TabRow({
   row,
   index,
   point,
-  expanded,
-  expand,
   cursor,
   layout,
   run,
@@ -283,36 +262,14 @@ export function TabRow({
       }
       {...(key && !picker ? dropSlot(key, run) : {})}
     >
-      {row.children && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-expanded={expanded}
-          title={t('展开窗口', 'Expand window')}
-          onClick={expand}
-        >
-          {expanded ? <ChevronDown /> : <ChevronRight />}
-        </Button>
-      )}
       <button
-        onAuxClick={(e) => {
-          if (e.button === 1 && webUrl(url)) {
-            e.preventDefault();
-            void run('new-tab', undefined, { value: url });
-          }
-        }}
         className="jump"
         type="button"
         title={point ? undefined : title}
         aria-label={name}
         aria-current={selected ? 'page' : undefined}
         onClick={(e) => {
-          if (
-            !row.kind &&
-            !picker &&
-            (e.target as Element).closest('.name') &&
-            e.detail
-          ) {
+          if (!picker && (e.target as Element).closest('.name') && e.detail) {
             // 标题支持双击改名，只有点标题文字需要区分单击与双击。
             clearTimeout(timer.current);
             if (e.detail === 1) timer.current = setTimeout(jump, 300);
@@ -367,84 +324,76 @@ export function TabRow({
     <ContextMenu>
       <ContextMenuTrigger asChild>{item}</ContextMenuTrigger>
       <ContextMenuContent className="w-60">
-        {row.kind ? (
-          <ContextMenuGroup>
-            <ContextMenuItem onSelect={jump}>
-              {row.sessionId ? t('恢复', 'Restore') : t('打开', 'Open')}
-            </ContextMenuItem>
-          </ContextMenuGroup>
-        ) : (
-          <ContextMenuGroup>
-            <ContextMenuItem onSelect={jump}>
-              <CornerDownLeft />
-              {t('切换到此页', 'Switch to tab')}
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => edit({ type: 'alias', row })}>
-              <Pencil />
-              {t('修改别名', 'Rename')}
-            </ContextMenuItem>
-            <ContextMenuLabel>
-              {key
-                ? t('移动 / 交换编号', 'Move or swap')
-                : t('设置编号', 'Assign number')}
-            </ContextMenuLabel>
-            <div className="flex justify-between">
-              {keys.map((n) => (
-                <ContextMenuItem
-                  className="justify-center"
-                  key={n}
-                  disabled={n === key}
-                  onSelect={() => {
-                    void (key
-                      ? run('swap', id, { key, to: n })
-                      : run('set' + n, id));
-                  }}
-                >
-                  {n}
-                </ContextMenuItem>
-              ))}
-            </div>
-            {saved && tab && (
+        <ContextMenuGroup>
+          <ContextMenuItem onSelect={jump}>
+            <CornerDownLeft />
+            {t('切换到此页', 'Switch to tab')}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => edit({ type: 'alias', row })}>
+            <Pencil />
+            {t('修改别名', 'Rename')}
+          </ContextMenuItem>
+          <ContextMenuLabel>
+            {key
+              ? t('移动 / 交换编号', 'Move or swap')
+              : t('设置编号', 'Assign number')}
+          </ContextMenuLabel>
+          <div className="flex justify-between">
+            {keys.map((n) => (
               <ContextMenuItem
+                className="justify-center"
+                key={n}
+                disabled={n === key}
                 onSelect={() => {
-                  void run('forget', id, { key });
+                  void (key
+                    ? run('swap', id, { key, to: n })
+                    : run('set' + n, id));
                 }}
               >
-                <Unlink2 />
-                {t('改为临时绑定', 'Make temporary')}
+                {n}
+              </ContextMenuItem>
+            ))}
+          </div>
+          {saved && tab && (
+            <ContextMenuItem
+              onSelect={() => {
+                void run('forget', id, { key });
+              }}
+            >
+              <Unlink2 />
+              {t('改为临时绑定', 'Make temporary')}
+            </ContextMenuItem>
+          )}
+          {key &&
+            !saved &&
+            tab &&
+            !tab.incognito &&
+            /^https?:\/\//.test(url) && (
+              <ContextMenuItem onSelect={() => edit({ type: 'save', row })}>
+                <Link2 />
+                {t('永久绑定网址', 'Save URL to slot')}
               </ContextMenuItem>
             )}
-            {key &&
-              !saved &&
-              tab &&
-              !tab.incognito &&
-              /^https?:\/\//.test(url) && (
-                <ContextMenuItem onSelect={() => edit({ type: 'save', row })}>
-                  <Link2 />
-                  {t('永久绑定网址', 'Save URL to slot')}
-                </ContextMenuItem>
-              )}
-            {key && tab && data.prefs.capture && (
-              <ContextMenuItem
-                onSelect={() =>
-                  void run('toggle-preview', id, {
-                    value: row.hidden ? 'show' : 'hide',
-                  })
-                }
-              >
-                {row.hidden
-                  ? t('允许此页截图', 'Allow previews')
-                  : t('隐藏此页截图', 'Hide preview')}
-              </ContextMenuItem>
-            )}
-            {key && (
-              <ContextMenuItem onSelect={unbind}>
-                <X />
-                {t('解除编号', 'Unassign')}
-              </ContextMenuItem>
-            )}
-          </ContextMenuGroup>
-        )}
+          {key && tab && data.prefs.capture && (
+            <ContextMenuItem
+              onSelect={() =>
+                void run('toggle-preview', id, {
+                  value: row.hidden ? 'show' : 'hide',
+                })
+              }
+            >
+              {row.hidden
+                ? t('允许此页截图', 'Allow previews')
+                : t('隐藏此页截图', 'Hide preview')}
+            </ContextMenuItem>
+          )}
+          {key && (
+            <ContextMenuItem onSelect={unbind}>
+              <X />
+              {t('解除编号', 'Unassign')}
+            </ContextMenuItem>
+          )}
+        </ContextMenuGroup>
         {url && (
           <ContextMenuGroup>
             <ContextMenuItem
@@ -453,14 +402,6 @@ export function TabRow({
               <Copy />
               {t('复制网址', 'Copy URL')}
             </ContextMenuItem>
-            {webUrl(url) && (
-              <ContextMenuItem
-                onSelect={() => void run('new-tab', undefined, { value: url })}
-              >
-                <ArrowUpRight />
-                {t('在新标签页打开', 'Open in new tab')}
-              </ContextMenuItem>
-            )}
           </ContextMenuGroup>
         )}
         {id !== undefined && tab && (
@@ -482,20 +423,6 @@ export function TabRow({
               >
                 {muted ? <Volume2 /> : <VolumeX />}
                 {muted ? t('取消静音', 'Unmute') : t('静音', 'Mute')}
-              </ContextMenuItem>
-              <ContextMenuItem
-                onSelect={() => {
-                  void apply(chrome.tabs.reload(id));
-                }}
-              >
-                <RotateCw />
-                {t('重新加载', 'Reload')}
-              </ContextMenuItem>
-              <ContextMenuItem
-                onSelect={() => void apply(chrome.tabs.duplicate(id))}
-              >
-                <Copy />
-                {t('复制标签页', 'Duplicate tab')}
               </ContextMenuItem>
               {[
                 ...new Set(

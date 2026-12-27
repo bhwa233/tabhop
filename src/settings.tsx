@@ -22,7 +22,7 @@ import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Kbd } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
-import { data, permission, t, shortcuts, type Run } from './model';
+import { t, shortcuts, type Run } from './model';
 import { defaults, type Prefs } from './shared';
 
 export function Settings({
@@ -219,59 +219,6 @@ export function Settings({
               })}
             {toggle('domain', t('显示网站域名', 'Show domains'))}
             {toggle('status', t('显示标签页状态', 'Show tab status'))}
-          </FieldGroup>
-        </FieldSet>
-        <Separator />
-        <FieldSet>
-          <FieldLegend>
-            <Shield />
-            {t('可选权限', 'Optional permissions')}
-          </FieldLegend>
-          <FieldGroup className="gap-4">
-            {(['sessions', 'bookmarks', 'search'] as const).map((key) => {
-              const [label, hint] = {
-                sessions: [
-                  t('最近关闭', 'Recently closed'),
-                  t(
-                    '查询和恢复最近关闭的标签页和窗口。关闭后立即停止读取。',
-                    'List and restore closed tabs and windows. Turning off stops access.',
-                  ),
-                ],
-                bookmarks: [
-                  t('搜索浏览器书签', 'Search bookmarks'),
-                  t(
-                    '浏览器授予读写权限，TabHop 只搜索，不修改书签。',
-                    'The browser grants read/write access. TabHop only searches bookmarks.',
-                  ),
-                ],
-                search: [
-                  t('外部搜索', 'Web search'),
-                  t(
-                    '仅在你主动点击外部搜索时，才将关键词交给默认搜索引擎。',
-                    'Send keywords to your default search engine only when you choose web search.',
-                  ),
-                ],
-              }[key];
-              return (
-                <div key={key} className="space-y-1">
-                  <Field orientation="horizontal">
-                    <FieldLabel htmlFor={key}>{label}</FieldLabel>
-                    <Switch
-                      id={key}
-                      aria-describedby={key + '-hint'}
-                      checked={data[key]}
-                      onCheckedChange={(v) => void permission(key, v)}
-                    />
-                  </Field>
-                  <p
-                    id={key + '-hint'}
-                    className="text-xs leading-relaxed text-muted-foreground"
-                  >
-                    {hint}
-                  </p>
-                </div>
-              );
-            })}
           </FieldGroup>
         </FieldSet>
         <Separator />

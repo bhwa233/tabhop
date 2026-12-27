@@ -71,15 +71,6 @@ export function byRecency(tabs: chrome.tabs.Tab[], recent: number[]) {
       b.lastAccessed - a.lastAccessed,
   );
 }
-export function webUrl(value: string) {
-  if (!/^https?:\/\//i.test(value)) return false;
-  try {
-    const url = new URL(value);
-    return !!url.hostname && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-}
 export type Bounds = Pick<
   chrome.windows.Window,
   'left' | 'top' | 'width' | 'height'

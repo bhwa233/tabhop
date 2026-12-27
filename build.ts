@@ -32,8 +32,8 @@ for (const locale of ['zh_CN', 'en']) {
   const messages: Record<string, string> = {
     name: en ? 'TabHop · Quick tab switcher' : 'TabHop · 快速切换标签页',
     description: en
-      ? 'Number tabs 1–9, search across windows and switch by keyboard. Preview pages and reopen closed tabs from the side panel.'
-      : '给常用标签页编号，按数字快速切换。跨窗口搜索标题、网址和别名，在侧边栏预览网页、恢复最近关闭的标签页。',
+      ? 'Number tabs 1–9, switch across windows by keyboard, and find open tabs by title, URL or alias with page previews.'
+      : '给常用标签页编号，按数字跨窗口切换。用标题、网址、别名或拼音查找已打开的页面，在侧边栏查看缩略图。',
     open_side_panel: en ? 'Toggle side panel' : '开关侧边栏',
     previous_tab: en ? 'Return to previous tab' : '返回上一页签',
     assign_number: en ? 'Number current tab' : '打开编号小窗',

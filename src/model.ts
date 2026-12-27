@@ -19,16 +19,14 @@ export const switching = picker && !assigning;
 const source = Number(params.get('origin'));
 const { id: windowId } = await chrome.windows.getCurrent();
 
-let prompting = false;
 let focusTimer: number | undefined;
 function checkPickerFocus() {
   if (!picker) return;
   clearTimeout(focusTimer);
-  if (prompting) return;
-  // 输入法、权限对话框和窗口切换都可能短暂触发 blur。
+  // 输入法和窗口切换可能短暂触发 blur。
   focusTimer = window.setTimeout(async () => {
     const win = await chrome.windows.getCurrent();
-    if (!prompting && win.id === windowId && !win.focused) window.close();
+    if (win.id === windowId && !win.focused) window.close();
   }, 300);
 }
 if (picker) {
@@ -56,20 +54,13 @@ export type Item = {
   preview?: string;
   hidden?: boolean;
   other?: boolean;
-  bookmarked?: boolean;
-  kind?: 'bookmark' | 'closed' | 'window';
-  sessionId?: string;
-  timestamp?: number;
-  children?: Item[];
-  group?: string;
 };
 
 export async function readModel() {
-  const [session, local, all, permissions] = await Promise.all([
+  const [session, local, all] = await Promise.all([
     chrome.storage.session.get<Session>(initial),
     chrome.storage.local.get<Local>({ saved: {}, prefs: defaults }),
     chrome.tabs.query({}),
-    chrome.permissions.getAll(),
   ]);
   const { bindings, aliases, recent, opened } = session;
   const { saved } = local;
@@ -122,9 +113,6 @@ export async function readModel() {
   }
   return {
     prefs,
-    bookmarks: !!permissions.permissions?.includes('bookmarks'),
-    sessions: !!permissions.permissions?.includes('sessions'),
-    search: !!permissions.permissions?.includes('search'),
     en,
     items,
     slots,
@@ -165,8 +153,6 @@ if (panel) {
   }
   connect();
 }
-chrome.permissions.onAdded.addListener(refresh);
-chrome.permissions.onRemoved.addListener(refresh);
 chrome.storage.onChanged.addListener(refresh);
 if (picker)
   chrome.windows.onBoundsChanged.addListener(
@@ -182,23 +168,6 @@ if (picker)
         });
     },
   );
-export async function permission(
-  name: 'search' | 'bookmarks' | 'sessions',
-  enable = true,
-) {
-  const request: chrome.permissions.Permissions = { permissions: [name] };
-  prompting = true;
-  try {
-    return await (enable
-      ? chrome.permissions.request(request)
-      : chrome.permissions.remove(request));
-  } catch {
-    return false;
-  } finally {
-    prompting = false;
-    checkPickerFocus();
-  }
-}
 chrome.tabs.onActivated.addListener(refresh);
 chrome.tabs.onUpdated.addListener((_id, c) => {
   if (

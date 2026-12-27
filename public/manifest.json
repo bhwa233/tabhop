@@ -10,7 +10,6 @@
     "48": "icon48.png",
     "128": "icon.png"
   },
-  "optional_permissions": ["bookmarks", "search", "sessions"],
   "permissions": [
     "notifications",
     "storage",

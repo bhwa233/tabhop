@@ -132,7 +132,6 @@ async function setup(supportsTab = false) {
         focused.push(id);
       },
     },
-    permissions: { contains: async () => false },
     runtime: {
       getURL: (path: string) => path || 'chrome-extension://test/',
       onConnect,
@@ -353,13 +352,9 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
   assert.equal(manifest.permissions.includes('tabCapture'), false);
   assert.equal(manifest.side_panel.default_path, 'sidepanel.html');
   assert.deepEqual(files['sidepanel.html'], files['picker.html']);
-  assert.deepEqual(manifest.optional_permissions, [
-    'bookmarks',
-    'search',
-    'sessions',
-  ]);
+  assert.equal(manifest.optional_permissions, undefined);
   assert.equal(manifest.name, 'TabHop');
-  for (const permission of manifest.optional_permissions)
+  for (const permission of ['bookmarks', 'sessions', 'search', 'history'])
     assert.ok(!manifest.permissions.includes(permission));
   for (const size of [16, 32, 48, 128]) {
     const icon = manifest.icons[size];
@@ -495,13 +490,8 @@ test('关闭截图清空缓存，禁用后不再采集', async () => {
   assert.deepEqual(previews, {});
   assert.deepEqual(captures, []);
 });
-import {
-  bookmarkRows,
-  closedRows,
-  searchRows,
-  running,
-} from '../src/results.js';
-import { defaults, pickerBounds, webUrl, preferences } from '../src/shared.js';
+import { searchRows, running } from '../src/results.js';
+import { defaults, pickerBounds, preferences } from '../src/shared.js';
 import type { Item } from '../src/model.js';
 
 function fixture(
@@ -525,32 +515,15 @@ function fixture(
     other: id === 3,
   };
 }
-test('跨来源搜索保留同网址的真实标签，按编号优先合并书签和关闭记录', () => {
+test('搜索优先显示编号页，保留同网址的多个真实标签', () => {
   const a = fixture(1, '2'),
     b = fixture(2),
     c = fixture(3, '', a.url + '0');
   const model = { recent: [b, c, a], slots: [a] };
-  const books = bookmarkRows([
-    { url: a.url, title: 'example' },
-    { url: 'https://example.org/other', title: 'example' },
-  ] as chrome.bookmarks.BookmarkTreeNode[]);
-  const rows = searchRows(model, 'example', 'any', books, [
-    { ...books[1], kind: 'closed' },
-  ]);
   assert.deepEqual(
-    rows.map((r) => r.group),
-    ['numbered', 'running', 'running', 'bookmark'],
+    searchRows(model, 'example').map((r) => r.id),
+    [1, 2, 3],
   );
-  assert.deepEqual(
-    rows.map((r) => r.id),
-    [1, 2, 3, undefined],
-  );
-  assert.deepEqual(
-    rows.map((r) => r.bookmarked),
-    [true, true, false, true],
-  );
-  assert.equal(searchRows(model, 'example', 'running', [], []).length, 3);
-  assert.equal(searchRows(model, 'example', 'bookmark', books, []).length, 2);
   assert.deepEqual(
     running({ ...model, items: [c, b, a], prefs: defaults }).map((r) => r.id),
     [1, 2, 3],
@@ -559,46 +532,20 @@ test('跨来源搜索保留同网址的真实标签，按编号优先合并书�
 test('中文原始标题与别名均支持全拼和首字母', () => {
   const a = fixture(1, '1');
   for (const q of ['工具', 'gongju', 'gj', 'kaifawendang', 'kfwd'])
-    assert.equal(
-      searchRows({ recent: [a], slots: [a] }, q, 'numbered', [], [])[0]?.id,
-      1,
-    );
+    assert.equal(searchRows({ recent: [a], slots: [a] }, q)[0]?.id, 1);
 });
-test('过滤危险地址、书签目录和扩展自己的关闭记录', () => {
-  for (const url of [
-    'javascript:alert(1)',
-    'file:///a',
-    'data:text/html,test',
-    'https://a:b@host',
-    'https://',
-  ])
-    assert.equal(webUrl(url), false);
-  assert.equal(
-    bookmarkRows([
-      { title: 'folder' },
-      { url: 'javascript:void(0)' },
-    ] as chrome.bookmarks.BookmarkTreeNode[]).length,
-    0,
-  );
-  const base = 'chrome-extension://test/';
-  const rows = closedRows(
-    [
-      {
-        lastModified: 123,
-        window: {
-          sessionId: '42',
-          tabs: [
-            { url: base + 'picker.html' },
-            { url: 'https://a.test/', sessionId: '4' },
-          ],
-        },
-      },
-    ] as chrome.sessions.Session[],
-    base,
-  );
-  assert.equal(rows[0].children?.length, 1);
-  assert.equal(rows[0].timestamp, 123000);
-  assert.equal(rows[0].sessionId, '42');
+test('未打开的永久绑定可用别名或网址找到，不匹配的输入不产生结果', () => {
+  const saved: Item = {
+    key: '7',
+    saved: true,
+    url: 'https://docs.test/',
+    alias: '文档',
+    name: '文档',
+  };
+  const model = { recent: [fixture(1)], slots: [saved] };
+  for (const q of ['docs.test', '文档', 'wd'])
+    assert.ok(searchRows(model, q).includes(saved));
+  assert.deepEqual(searchRows(model, 'https://unknown.test/'), []);
 });
 test('两种小窗各自使用默认大小，记忆位置可独立开关', () => {
   const win = { width: 1200, height: 900, top: 20, left: 50 };
@@ -628,13 +575,6 @@ test('单页隐藏预览清理缓存，并在重新允许前跳过补图', async
   await send({ command: 'toggle-preview', tabId: 11, value: 'show' });
   assert.equal(captures.length, count + 1);
 });
-test('无会话 ID 时拒绝恢复，拒绝通过新标签页执行脚本', async () => {
-  const { send } = await setup();
-  assert.ok((await send({ command: 'restore' })).error);
-  assert.ok(
-    (await send({ command: 'new-tab', value: 'javascript:alert(1)' })).error,
-  );
-});
 test('最近打开按创建时间倒序，切回旧标签不改变顺序，替换与关闭同步更新', async () => {
   const { session, created, activated, removed, replaced } = await setup();
   await created({ id: 11, url: 'https://one.test/' });
@@ -650,16 +590,21 @@ test('最近打开按创建时间倒序，切回旧标签不改变顺序，替�
   await removed(22);
   assert.deepEqual(session.opened, [44]);
 });
-test('撤回权限后拒绝恢复和外部搜索', async () => {
-  const { send } = await setup();
-  assert.match(
-    (await send({ command: 'restore', value: '42' })).error!,
-    /授权/,
-  );
-  assert.match(
-    (await send({ command: 'web-search', value: 'example' })).error!,
-    /授权/,
-  );
+test('旧版外部打开和恢复消息不再触发操作', async () => {
+  const { send, urls, focused, bindings } = await setup();
+  const before = [...urls];
+  for (const command of [
+    'new-tab',
+    'new-window',
+    'open',
+    'restore',
+    'web-search',
+  ]) {
+    await send({ command, tabId: 11, value: 'https://unknown.test/' });
+  }
+  assert.deepEqual([...urls], before);
+  assert.deepEqual(focused, []);
+  assert.deepEqual(bindings(), {});
 });
 test('默认列表，升级优先保留设置页视图和关闭预览的意愿，移除旧分区选项', () => {
   assert.equal(preferences().layout, 'list');
