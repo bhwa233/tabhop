@@ -1,74 +1,89 @@
-# switchtab
+# TabHop 2.0.0
 
-Add keyboard shortcuts to switch tabs.
+简体中文 · [English](README.en.md)
 
-quickly switch between tabs，No mouse needed!
+TabHop（原 quickToggleTab）是一款适用于 Chrome 和 Microsoft Edge 的标签页切换扩展。
 
-★ command
+给常用标签页分配 1–9 号，可以用独立小窗或常驻侧边栏跨窗口切换。编号角标显示在扩展图标上，不修改网页标题、图标或标签组。
 
-- marker tab 
-- switch marked tab
+## 安装
 
-★ about shortcuts
-need to set the command shortcut keys by self
+从源码安装时，先按下方开发步骤构建。打开 `chrome://extensions` 或 `edge://extensions`，启用开发者模式，选择「加载已解压的扩展程序」，选中构建生成的 `switchTab/`，或者解压发布包后选择直接包含 `manifest.json` 的目录。固定工具栏图标方便查看当前编号。
 
-## store link
+## 默认快捷键
 
-[chrome web store ](https://chrome.google.com/webstore/detail/switchtab/imlemoadabijcdannogngemddopdecpf)
+| Windows 按键 | 功能 |
+| --- | --- |
+| Ctrl + Q | 给原来的标签页编号。在独立小窗按 1–9，或点击指定的数字 |
+| Alt + Q | 通过独立小窗切换。按编号、输入搜索词、用上下键和 Enter 选择，Esc 清空搜索或关闭 |
+| Alt + W | 返回上一个仍然打开的标签页，无需给它编号。也可以点「上一页签」 |
+| Alt + Shift + Q | 打开或收起当前窗口的侧边栏 |
 
-[edge store](https://microsoftedge.microsoft.com/addons/detail/quicktoggletab/fgpopcignfobonnfhlfnafdkdmjiemag)
+Chrome 保留 Ctrl + W 用于关闭页面。扩展最多预设四组键，原先的 18 个直接编号和切换命令仍可手动绑定。重复触发同一编号只定位该页。
 
+**升级或快捷键冲突**　Chrome 可能保留旧绑定或留空。点击齿轮查看实际按键，未绑定时齿轮显示提示点。点击「自定义快捷键」进入快捷键设置。也可以直接打开 `chrome://extensions/shortcuts` 或 `edge://extensions/shortcuts`。升级前若 Alt + Q 绑定了侧边栏，先把侧边栏改成 Alt + Shift + Q，再给「打开切换小窗」绑定 Alt + Q。
 
-## todo
+## 管理标签页
 
-- [x] 跨窗口切换
-- [x] 注册浏览器的全局快捷键
-- [x] title标记
-- [ ] 可以配置是否修改title
-- [ ] 增加多语言
+- 点击工具栏图标直接打开侧边栏。顶部显示当前网页和编号，用数字按钮设置或改号。下方可以搜索、切换标签页或返回上一页签。
+- 编号和切换小窗在浏览器窗口失焦后自动关闭。Alt + Q 打开时不聚焦搜索框。按数字切页，输入文字进入搜索。点击搜索框或按 / 后可输入数字开头的关键词。Esc 退出搜索，再按一次关闭窗口。侧边栏不受影响。
+- 「已编号」按编号排序。「运行中」按窗口分组，可选标签顺序、最近访问、域名或标题排序。「最近打开」按本次扩展会话内的标签创建顺序从新到旧排列，切换和拖动不改变顺序。扩展开始运行前已有的标签排在末尾，按浏览器标签顺序显示。「最近关闭」可以展开窗口、恢复整窗或单个页面。恢复时使用 Chrome 提供的记录，不额外保存浏览历史。
+- Ctrl + Q 和 Alt + Q 分别记住调整后的窗口大小。位置默认相对原窗口居中，可在设置里开启记忆或重置。外观支持跟随系统、浅色和深色，侧边栏顶部也能快速选择。
+- 在搜索框外按 1–9 切换，Shift + 数字编号。搜索框外按左右键切换分类。
+- 拖拽已编号卡片到另一张卡片交换编号，拖到上方空位移动编号，不改变浏览器标签顺序。直接选中已占用的临时编号会替换它，永久编号受保护。
+- 双击标题编辑别名，留空恢复网页标题。右键打开菜单，可重新编号、固定、静音、刷新或关闭网页。卡片 × 只解除编号，保留网页。
+- 侧边栏和切换小窗的所有分类及搜索结果共用列表、网格或图标视图。新用户默认列表，升级优先保留原设置页的已编号视图。Ctrl + Q 始终为九宫格。
+- 在列表模式下，Alt + Q 窗口内容宽度达到 720px 时，右侧显示选中页的缓存截图或站点图标。移动鼠标或按上下键更新预览。设置中可关闭宽窗口预览。网格模式可调整卡片大小。
+- 齿轮内可设置域名、状态、侧边栏收起行为、截图、通知和中英文界面。浏览器原生菜单及命令说明跟随浏览器语言。
 
-## 限制
+## 快速搜索
 
-1. 由于浏览器快捷键限制，需要用户自行手动设置快捷键。
-1. 插件安装前打开的页面编号，无法title标记，但不影响使用。
+- 点击搜索框右侧的筛选按钮，可选全部来源、已编号、运行中、最近打开、浏览器书签或最近关闭。输入关键词后按来源分组，完整网址相同时保留所有真实打开的标签。标签标题和别名支持中文全拼、拼音首字母，还可搜索网址。
+- 书签沿用 Chrome 收藏夹。在设置或书签搜索范围内授权后才按关键词查找，授权可在设置中撤回。Chrome 的 `bookmarks` 权限包含写入能力，插件只查询普通 HTTP(S) 书签，不修改书签。选中已打开的书签时优先切换到当前窗口中的匹配页。
+- 上下键选择，Enter 打开或切换。Ctrl + Enter 和中键在新标签页打开，Shift + Enter 在新窗口打开。无结果时可以点击打开完整 HTTP(S) 地址或使用默认搜索引擎。可在设置中或首次点击外部搜索时授予 `search` 权限。只有主动点击外部搜索才会提交关键词。
+- 设置中的「可选权限」提供最近关闭、书签搜索和外部搜索三个独立开关。关闭开关会撤销对应的 Chrome 权限。未授权时，跨来源搜索跳过对应数据，编号和切换不受影响。
+- 可选的 `sessions` 用于查询和恢复 Chrome 最近关闭的标签和窗口。记录的数量及可恢复性由浏览器决定。
 
-## 推荐快捷键设置
+## 临时与永久绑定
 
-| 快捷键      | 操作                    |
-| ----------- | ----------------------- |
-| alt+数字键  | 切换到对应的num标签页   |
-| ctrl+数字键 | 设置当前标签页为num编号 |
-|             |                         |
+临时编号、最近访问的标签 ID、临时别名与预览只保存在浏览器会话内。关闭标签页释放临时编号；停用、更新、重载扩展或退出浏览器都会清空会话数据。
 
-## 踩坑
+右键已编号的普通 HTTP(S) 页面，选择「永久绑定网址」并核对保存地址。只有确认后，完整网址（含查询参数和片段）和别名才会写入本机扩展存储。请勿保存敏感链接。隐身页、含用户名或密码的链接、浏览器内部地址和本地文件不支持永久绑定。
 
-### 缓存
+扩展在启动时尝试匹配相同网址，不主动打开网页。页面关闭或离开原网址后，编号仍然保留，下次切换该编号时会优先使用已有同网址页面，没有匹配才打开新页。可改回临时绑定或解除编号。
 
-重新打开浏览器tabid、windowid是会变化的。
+## 自动缩略图
 
-### 浏览器快捷键
-
-插件内置最多只能设置4个快捷键，但是可以设置多个命令，可以用户自行设置命令对应的快捷键。我本来以为是命令也只有4个，所以通过在content-script里进行监听按键，这样做的缺点：
-
-1. 必须页面加载完后才能进行编号
-
-2. 系统的设置页面、新标签页不能编号和切换。
-3. 插件第一次加载时必须reload之前的页面才能使用
-
-### title mark
-
-要监听url变化，例如单页面应用，微前端网站。
-
-刷新页面初始化时也要重新mark。
-
-### background.js 休眠Bug
-
-一段时间不使用后，background会休眠，清空闭包的keys（无语），所以不能通过闭包保存keys,需要通过storage保存。
-
-https://developer.chrome.com/docs/extensions/mv3/migrating_to_service_workers/#state
+- 编号小窗与侧边栏共用缩略图。右键已编号页面可隐藏该页截图，立即删除缓存并暂停该页截图，直到重新允许或解除编号。
+- 给当前页编号时，扩展尝试截取页面可见区域。通过小窗、侧边栏或扩展快捷键切换编号时，会先尝试更新即将离开的已编号页面。
+- 直接点击 Chrome 标签栏或按 Ctrl + Tab，扩展收到事件时已经切走，原卡片会保留最近一次成功的截图。切入或加载完成后，已编号但缺图的页面会尝试补图。
+- Chrome 只允许截取有临时授权的活动页。在目标页使用扩展快捷键、点击扩展图标或使用扩展的右键菜单可以授予临时访问权。仅点击常驻侧边栏不一定能获得权限。未授权或受限时，卡片使用网站图标和域名。浏览器限制截图频率，快速连续切换可能沿用上一张图。
+- 本地文件需要浏览器额外允许访问文件网址。没有这个权限也可以编号和切换。
+- 缩略图可能包含页面中的私人内容。扩展只在 `chrome.storage.session` 按标签页 ID 保存最近一张压缩后的 WebP，不保存原始截图、不上传、不录屏、不轮询。页面网址变更、解除绑定、覆盖编号或关闭页面时会清理旧图。重启浏览器、重新加载或更新扩展也会清空缓存。
 
 
+## 开发和打包
 
-## 依赖
+界面以 Google Stitch 生成的五个视图为设计参考，使用 React、shadcn/ui（Radix Nova）、Lucide 和 Tailwind CSS。组件源码位于 `src/components/ui/`，主题令牌位于 `public/popup.css`。编号与切换小窗共用 `picker.html`，工具栏图标直接打开侧边栏，不注册默认弹窗。所有资源在本地编译打包，运行时不加载外部脚本或字体。
 
-脚手架：https://github.com/chibat/chrome-extension-typescript-starter.git
+使用 Node.js 24 和 pnpm 12。扩展采用 Manifest V3，建议 Chrome 141 或更新版本。会话存储需要 Chrome 102+，打开侧边栏需要 116+，原生关闭接口需要 141+。
+
+```sh
+git clone https://github.com/bhwa233/tabhop.git
+cd tabhop
+pnpm install --frozen-lockfile
+pnpm build
+pnpm test
+```
+
+- `pnpm build` 编译 TypeScript，生成可加载目录 `switchTab/`、带版本号的 `dist/TabHop-2.0.0.zip` 和内容相同的 `switchTab.zip`。修改源码并重新构建后，在扩展管理页重新加载。
+- `pnpm test` 会先构建，再运行编号、角标、窗口切换和打包一致性测试。
+- 版本号以 `public/manifest.json` 为准。生成的目录和 ZIP 不提交到 Git，GitHub Actions 在测试通过后提供 ZIP。
+
+扩展通过 `tabs` 读取标题和网址，使用 `activeTab` 临时截取已编号页面，使用 `favicon` 向 Chrome 获取网站图标。`sidePanel` 用于原生侧边栏，`contextMenus` 用于右键菜单，`notifications` 用于设置成功通知，`storage` 用于会话数据、本机设置和明确保存的网址。扩展不申请全站访问权限，不注入网页脚本，不修改标题、网站图标或标签组。
+
+## 商店链接
+
+商店版本可能落后于仓库代码。安装 2.0.0 前请核对商店显示的版本，或使用本地构建包。
+
+[Chrome Web Store](https://chromewebstore.google.com/detail/switchtab/imlemoadabijcdannogngemddopdecpf) · [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/quicktoggletab/fgpopcignfobonnfhlfnafdkdmjiemag)

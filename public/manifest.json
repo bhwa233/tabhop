@@ -1,83 +1,121 @@
 {
-  "name": "quickToggleTab",
-  "description": "快速切换Tab",
-  "version": "1.1.1",
+  "name": "TabHop",
+  "description": "__MSG_description__",
+  "version": "2.0.0",
   "manifest_version": 3,
+  "minimum_chrome_version": "102",
   "icons": {
-    "16": "icon.png",
-    "48": "icon.png",
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
     "128": "icon.png"
   },
-  "permissions": ["tabs", "notifications", "storage"],
+  "optional_permissions": ["bookmarks", "search", "sessions"],
+  "permissions": [
+    "notifications",
+    "storage",
+    "tabs",
+    "activeTab",
+    "favicon",
+    "contextMenus",
+    "sidePanel"
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
   "action": {
     "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
       "128": "icon.png"
     },
-    "default_title": "快速切换Tab"
+    "default_title": "__MSG_name__"
   },
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["js/vendor.js", "js/content_script.js"]
-    }
-  ],
   "commands": {
-    "switch1": {
-      "description": "切换到编号1标签页"
-    },
-    "switch2": {
-      "description": "切换到编号2标签页"
-    },
-    "switch3": {
-      "description": "switch to tab1"
-    },
-    "switch4": {
-      "description": "switch to tab2"
-    },
-    "switch5": {
-      "description": "switch to tab3"
-    },
-    "switch6": {
-      "description": "switch to tab4"
-    },
-    "switch7": {
-      "description": "switch to tab5"
-    },
-    "switch8": {
-      "description": "switch to tab6"
-    },
-    "switch9": {
-      "description": "switch to tab7"
-    },
     "set1": {
-      "description": "Set the current tab to tab1"
+      "description": "__MSG_set1__"
+    },
+    "switch1": {
+      "description": "__MSG_switch1__"
     },
     "set2": {
-      "description": "Set the current tab to tab2"
+      "description": "__MSG_set2__"
+    },
+    "switch2": {
+      "description": "__MSG_switch2__"
     },
     "set3": {
-      "description": "Set the current tab to tab3"
+      "description": "__MSG_set3__"
+    },
+    "switch3": {
+      "description": "__MSG_switch3__"
     },
     "set4": {
-      "description": "Set the current tab to tab4"
+      "description": "__MSG_set4__"
+    },
+    "switch4": {
+      "description": "__MSG_switch4__"
     },
     "set5": {
-      "description": "Set the current tab to tab5"
+      "description": "__MSG_set5__"
+    },
+    "switch5": {
+      "description": "__MSG_switch5__"
     },
     "set6": {
-      "description": "Set the current tab to tab6"
+      "description": "__MSG_set6__"
+    },
+    "switch6": {
+      "description": "__MSG_switch6__"
     },
     "set7": {
-      "description": "Set the current tab to tab7"
+      "description": "__MSG_set7__"
+    },
+    "switch7": {
+      "description": "__MSG_switch7__"
     },
     "set8": {
-      "description": "Set the current tab to tab8"
+      "description": "__MSG_set8__"
+    },
+    "switch8": {
+      "description": "__MSG_switch8__"
     },
     "set9": {
-      "description": "Set the current tab to tab9"
+      "description": "__MSG_set9__"
+    },
+    "switch9": {
+      "description": "__MSG_switch9__"
+    },
+    "open-side-panel": {
+      "description": "__MSG_open_side_panel__",
+      "suggested_key": {
+        "default": "Alt+Shift+Q"
+      }
+    },
+    "assign-number": {
+      "description": "__MSG_assign_number__",
+      "suggested_key": {
+        "default": "Ctrl+Q",
+        "mac": "MacCtrl+Q"
+      }
+    },
+    "switch-number": {
+      "description": "__MSG_switch_number__",
+      "suggested_key": {
+        "default": "Alt+Q"
+      }
+    },
+    "previous-tab": {
+      "description": "__MSG_previous_tab__",
+      "suggested_key": {
+        "default": "Alt+W"
+      }
     }
   },
   "background": {
-    "service_worker": "js/background.js"
-  }
+    "service_worker": "js/background.js",
+    "type": "module"
+  },
+  "default_locale": "en"
 }

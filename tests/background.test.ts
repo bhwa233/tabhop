@@ -1,0 +1,704 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { unzipSync } from 'fflate';
+
+function event<Args extends unknown[]>() {
+  let listener: (...args: Args) => Promise<void>;
+  return {
+    addListener(fn: typeof listener) {
+      listener = fn;
+    },
+    fire: (...args: Args) => listener(...args),
+  };
+}
+
+async function setup(supportsTab = false) {
+  const entries = new Map<string, string[]>();
+  const onClicked = event<[{ menuItemId: string }, { id: number }]>();
+  const onInstalled = event<[]>();
+  const onAction = event<[{ id: number; windowId: number }]>();
+  const onMessage =
+    event<
+      [
+        { command: string; tabId?: number },
+        { url: string },
+        (reply: { ok: boolean }) => void,
+      ]
+    >();
+  const onCommand = event<[string, { id: number; windowId?: number }?]>();
+  const panels: number[] = [];
+  const onCreated = event<[{ id: number; url: string }]>();
+  const onRemoved = event<[number]>();
+  const onReplaced = event<[number, number]>();
+  const onUpdated = event<[number, { status?: string; url?: string }]>();
+  const onActivated = event<[{ tabId: number }]>();
+  const previews: Record<string, string> = {};
+  const session: Record<string, unknown> = {};
+  const local: Record<string, unknown> = {};
+  const urls = new Map([
+    [11, 'https://one.test/'],
+    [22, 'https://two.test/'],
+  ]);
+  const onConnect = event<
+    [
+      {
+        name: string;
+        sender: { url: string };
+        onDisconnect: { addListener: Function };
+        postMessage: Function;
+      },
+    ]
+  >();
+  const captures: number[] = [];
+  const badges = new Map<number, string>();
+  const windows = new Map([
+    [11, 1],
+    [22, 2],
+  ]);
+  const focused: number[] = [];
+  let bindings: Record<string, number> = {};
+  const chrome = {
+    commands: { onCommand },
+    i18n: { getUILanguage: () => 'zh-CN' },
+    sidePanel: {
+      async open({ windowId }: { windowId: number }) {
+        panels.push(windowId);
+      },
+    },
+    storage: {
+      local: {
+        get: async (defaults: object) =>
+          structuredClone({ ...defaults, ...local }),
+        set: async (data: object) =>
+          Object.assign(local, structuredClone(data)),
+      },
+      session: {
+        get: async (defaults: object) =>
+          structuredClone({ ...defaults, ...session, bindings, ...previews }),
+        remove: async (keys: string | string[]) => {
+          for (const key of [keys].flat()) {
+            delete previews[key];
+            delete session[key];
+          }
+        },
+        set: async (data: { bindings?: typeof bindings }) => {
+          Object.assign(session, structuredClone(data));
+          if (data.bindings) bindings = { ...data.bindings };
+        },
+      },
+    },
+    action: {
+      onClicked: onAction,
+      setBadgeText({ tabId, text }: { tabId: number; text: string }) {
+        badges.set(tabId, text);
+      },
+    },
+    tabs: {
+      onCreated,
+      onRemoved,
+      onReplaced,
+      onUpdated,
+      onActivated,
+      get: async (id: number) => ({
+        id,
+        url: urls.get(id),
+        active: true,
+        status: 'complete',
+        windowId: windows.get(id),
+      }),
+      async captureVisibleTab(windowId: number) {
+        captures.push(windowId);
+        throw new Error('activeTab required');
+      },
+      async update(id: number, options: { active: boolean }) {
+        assert.equal(options.active, true);
+        if (!windows.has(id)) throw new Error('Tab closed');
+        return { windowId: windows.get(id) };
+      },
+      query: async () =>
+        Array.from(windows.keys(), (id) => ({ id, url: urls.get(id) })),
+      create: async ({ url }: { url: string }) => {
+        const id = Math.max(...windows.keys()) + 1;
+        windows.set(id, 1);
+        urls.set(id, url);
+        return { id, url };
+      },
+    },
+    windows: {
+      onFocusChanged: event(),
+      update(id: number, options: { focused: boolean }) {
+        assert.equal(options.focused, true);
+        focused.push(id);
+      },
+    },
+    permissions: { contains: async () => false },
+    runtime: {
+      getURL: (path: string) => path || 'chrome-extension://test/',
+      onConnect,
+      onStartup: event(),
+      onMessage,
+      onInstalled,
+    },
+    contextMenus: {
+      ContextType: supportsTab ? { TAB: 'tab' } : {},
+      onClicked,
+      create({ id, contexts }: { id: string; contexts: string[] }) {
+        entries.set(id, contexts);
+      },
+    },
+    notifications: { create() {} },
+  };
+  Object.assign(globalThis, { chrome });
+  await import(`../../switchTab/js/background.js?test=${crypto.randomUUID()}`);
+  return {
+    windowApi: chrome.windows,
+    command: onCommand.fire,
+    action: onAction.fire,
+    connect: onConnect.fire,
+    local,
+    session,
+    urls,
+    send: (input: object) =>
+      new Promise<{ ok?: boolean; error?: string }>((resolve) => {
+        onMessage.fire(
+          input as { command: string },
+          { url: 'sidepanel.html' },
+          resolve,
+        );
+      }),
+    panels,
+    message: onMessage.fire,
+    menu: onClicked.fire,
+    install: onInstalled.fire,
+    entries,
+    created: onCreated.fire,
+    removed: onRemoved.fire,
+    replaced: onReplaced.fire,
+    updated: onUpdated.fire,
+    activated: onActivated.fire,
+    captures,
+    previews,
+    badges,
+    windows,
+    focused,
+    bindings: () => bindings,
+  };
+}
+
+test('侧边栏快捷键直接打开当前窗口，保留编号并补齐缺失的预览', async () => {
+  const { command, panels, captures, bindings } = await setup();
+  await command('set2', { id: 22 });
+  const opened = command('open-side-panel', { id: 22, windowId: 2 });
+  assert.deepEqual(panels, [2]);
+  await opened;
+  assert.deepEqual(bindings(), { 2: 22 });
+  assert.deepEqual(captures, [2, 2]);
+});
+
+test('右键菜单按浏览器能力注册，操作目标标签页并支持取消编号', async () => {
+  for (const supported of [false, true]) {
+    const { menu, install, entries, badges, bindings } = await setup(supported);
+    await install();
+    for (const id of ['number', 'set1', 'set9', 'clear']) {
+      assert.deepEqual(
+        entries.get(id),
+        supported ? ['page', 'action', 'tab'] : ['page', 'action'],
+      );
+    }
+    await menu({ menuItemId: 'set9' }, { id: 22 });
+    assert.equal(badges.get(22), '9');
+    await menu({ menuItemId: 'clear' }, { id: 22 });
+    assert.deepEqual(bindings(), {});
+    assert.equal(badges.get(22), '');
+  }
+});
+
+test('点击工具栏图标直接打开当前窗口的侧边栏', async () => {
+  const { action, panels } = await setup();
+  await action({ id: 22, windowId: 2 });
+  assert.deepEqual(panels, [2]);
+});
+
+test('小窗和侧边栏可以互相切换、取消对方设置的编号', async () => {
+  const { message, bindings, focused, badges } = await setup();
+  const send = (url: string, command: string, tabId?: number) =>
+    new Promise<void>((resolve) => {
+      const accepted = message({ command, tabId }, { url }, (reply) => {
+        assert.equal(reply.ok, true);
+        resolve();
+      });
+      assert.equal(accepted, true);
+    });
+  await send('sidepanel.html', 'set4', 22);
+  await send('picker.html?mode=switch&origin=11', 'switch4');
+  await send('picker.html?mode=switch&origin=11', 'set1', 11);
+  await send('sidepanel.html', 'switch1');
+  assert.deepEqual(focused, [2, 1]);
+  await send('sidepanel.html', 'clear', 11);
+  assert.equal(badges.get(11), '');
+  assert.deepEqual(bindings(), { 4: 22 });
+});
+
+test('同一标签页改号、重复设置、另一页占用编号', async () => {
+  const { command, badges, bindings } = await setup();
+  await command('set1', { id: 11 });
+  await command('set9', { id: 11 });
+  await command('set9', { id: 11 });
+  assert.deepEqual(bindings(), { 9: 11 });
+  assert.equal(badges.get(11), '9');
+  await command('set9', { id: 22 });
+  assert.deepEqual(bindings(), { 9: 22 });
+  assert.equal(badges.get(11), '');
+  assert.equal(badges.get(22), '9');
+});
+
+test('连续编号后立即切换，使用标签页移动后的窗口', async () => {
+  const { command, windows, focused, bindings } = await setup();
+  await Promise.all([
+    command('set1', { id: 11 }),
+    command('set2', { id: 22 }),
+    command('switch2'),
+  ]);
+  assert.deepEqual(bindings(), { 1: 11, 2: 22 });
+  windows.set(11, 3);
+  await command('switch1');
+  assert.deepEqual(focused, [2, 3]);
+});
+
+test('导航后恢复 Badge，标签页被替换后转移编号', async () => {
+  const { command, updated, replaced, badges, bindings } = await setup();
+  await command('set4', { id: 11 });
+  badges.clear();
+  await updated(11, { status: 'loading' });
+  assert.equal(badges.get(11), '4');
+  await replaced(33, 11);
+  assert.deepEqual(bindings(), { 4: 33 });
+  assert.equal(badges.get(33), '4');
+});
+
+test('关闭和切换交错时清除失效编号，不聚焦旧窗口', async () => {
+  const { command, removed, windows, focused, bindings } = await setup();
+  await command('set1', { id: 11 });
+  await command('set2', { id: 22 });
+  await removed(11);
+  await command('switch1');
+  windows.delete(22);
+  await command('switch2');
+  assert.deepEqual(focused, []);
+  assert.deepEqual(bindings(), {});
+});
+
+test('只为编号页请求截图，没有授权时仍能切换，已缓存的预览不在切入时重截', async () => {
+  const { command, captures, previews, activated, focused } = await setup();
+  await activated({ tabId: 11 });
+  assert.deepEqual(captures, []);
+  await command('set1', { id: 11 });
+  await command('set2', { id: 22 });
+  assert.deepEqual(captures, [1, 2]);
+  previews['preview:11'] = 'old';
+  await activated({ tabId: 11 });
+  await command('switch2', { id: 11 });
+  assert.deepEqual(captures, [1, 2, 1]);
+  assert.deepEqual(focused, [2]);
+  assert.equal(previews['preview:11'], 'old');
+});
+
+test('改号保留同一页的预览，覆盖、跳转、取消和关闭清理旧图', async () => {
+  const { command, menu, previews, updated, removed } = await setup();
+  await command('set1', { id: 11 });
+  previews['preview:11'] = 'old';
+  await command('set2', { id: 11 });
+  assert.equal(previews['preview:11'], 'old');
+  await command('set2', { id: 22 });
+  assert.deepEqual(previews, {});
+  previews['preview:22'] = 'page';
+  await updated(22, { url: 'https://example.org/new' });
+  assert.deepEqual(previews, {});
+  previews['preview:22'] = 'new';
+  await menu({ menuItemId: 'clear' }, { id: 22 });
+  assert.deepEqual(previews, {});
+  await command('set4', { id: 11 });
+  previews['preview:11'] = 'closed';
+  await removed(11);
+  assert.deepEqual(previews, {});
+});
+
+test('发布包与本地安装目录一致，命令说明与编号一致', () => {
+  const files = unzipSync(readFileSync('switchTab.zip'));
+  assert.deepEqual(Object.keys(files).sort(), [
+    '_locales/en/messages.json',
+    '_locales/zh_CN/messages.json',
+    'icon.png',
+    'icon16.png',
+    'icon32.png',
+    'icon48.png',
+    'js/background.js',
+    'js/popup.js',
+    'js/shared.js',
+    'manifest.json',
+
+    'picker.html',
+    'popup.css',
+    'sidepanel.html',
+  ]);
+  for (const [path, data] of Object.entries(files)) {
+    assert.deepEqual(Buffer.from(data), readFileSync(`switchTab/${path}`));
+  }
+  const manifest = JSON.parse(Buffer.from(files['manifest.json']).toString());
+  assert.equal(manifest.action.default_popup, undefined);
+  assert.ok(manifest.permissions.includes('sidePanel'));
+  assert.ok(manifest.permissions.includes('activeTab'));
+  assert.ok(manifest.permissions.includes('favicon'));
+  assert.equal(manifest.permissions.includes('tabCapture'), false);
+  assert.equal(manifest.side_panel.default_path, 'sidepanel.html');
+  assert.deepEqual(files['sidepanel.html'], files['picker.html']);
+  assert.deepEqual(manifest.optional_permissions, [
+    'bookmarks',
+    'search',
+    'sessions',
+  ]);
+  assert.equal(manifest.name, 'TabHop');
+  for (const permission of manifest.optional_permissions)
+    assert.ok(!manifest.permissions.includes(permission));
+  for (const size of [16, 32, 48, 128]) {
+    const icon = manifest.icons[size];
+    assert.equal(icon, manifest.action.default_icon[size]);
+    assert.equal(Buffer.from(files[icon]).readUInt32BE(16), size);
+  }
+  assert.equal(manifest.host_permissions, undefined);
+  assert.equal(manifest.content_scripts, undefined);
+  assert.equal(
+    manifest.commands['open-side-panel'].suggested_key.default,
+    'Alt+Shift+Q',
+  );
+  assert.equal(
+    Object.values<{ suggested_key?: unknown }>(manifest.commands).filter(
+      (c) => c.suggested_key,
+    ).length,
+    4,
+  );
+  assert.equal(manifest.version, '2.0.0');
+  const messages = ['en', 'zh_CN'].map((locale) =>
+    JSON.parse(
+      Buffer.from(files['_locales/' + locale + '/messages.json']).toString(),
+    ),
+  );
+  assert.deepEqual(
+    Object.keys(messages[0]).sort(),
+    Object.keys(messages[1]).sort(),
+  );
+  for (const language of messages) {
+    assert.ok(language.description.message.length <= 132);
+    assert.ok(language.name.message.includes('TabHop'));
+    for (const { description } of Object.values(manifest.commands) as {
+      description: string;
+    }[]) {
+      assert.ok(language[description.slice(6, -2)]?.message);
+    }
+  }
+  assert.equal(
+    manifest.commands['assign-number'].suggested_key.default,
+    'Ctrl+Q',
+  );
+  assert.equal(
+    manifest.commands['switch-number'].suggested_key.default,
+    'Alt+Q',
+  );
+  assert.equal(
+    manifest.commands['previous-tab'].suggested_key.default,
+    'Alt+W',
+  );
+  for (let n = 1; n <= 9; n++) {
+    for (const prefix of ['set', 'switch']) {
+      assert.equal(
+        manifest.commands[prefix + n].description.match(/\d+/)[0],
+        String(n),
+      );
+    }
+  }
+});
+test('独立返回命令不改变数字键行为，关闭的页签从历史移除', async () => {
+  const { command, activated, removed, windows, focused } = await setup();
+  await activated({ tabId: 11 });
+  await activated({ tabId: 22 });
+  await command('set1', { id: 22 });
+  await command('switch1', { id: 22 });
+  await command('previous-tab', { id: 22 });
+  assert.deepEqual(focused, [2, 1]);
+  windows.delete(11);
+  await removed(11);
+  await command('previous-tab', { id: 22 });
+  assert.deepEqual(focused, [2, 1]);
+});
+test('已有侧边栏时只切换同一窗口的侧边栏', async () => {
+  const { connect, command, panels } = await setup();
+  const actions: string[] = [];
+  connect({
+    name: 'panel:1',
+    sender: { url: 'sidepanel.html' },
+    onDisconnect: { addListener() {} },
+    postMessage: (a: string) => actions.push(a),
+  });
+  await command('open-side-panel', { id: 11, windowId: 1 });
+  await command('open-side-panel', { id: 22, windowId: 2 });
+  assert.deepEqual(actions, ['toggle']);
+  assert.deepEqual(panels, [2]);
+});
+test('移除自动编号命令和菜单，手动设置仍可用', async () => {
+  const { send, bindings, install, entries } = await setup();
+  await install();
+  assert.ok(!entries.has('auto'));
+  await send({ command: 'auto', tabId: 11 });
+  assert.deepEqual(bindings(), {});
+  await send({ command: 'set3', tabId: 11 });
+  assert.deepEqual(bindings(), { '3': 11 });
+});
+test('交换及移动编号保留别名、角标和永久网址', async () => {
+  const { send, command, session, bindings, badges, local } = await setup();
+  await command('set1', { id: 11 });
+  await command('set2', { id: 22 });
+  await send({ command: 'alias', tabId: 11, value: 'One' });
+  await send({ command: 'save', tabId: 11, value: 'https://one.test/' });
+  await send({ command: 'swap', key: '1', to: '2' });
+  assert.deepEqual(bindings(), { 1: 22, 2: 11 });
+  assert.deepEqual(session.aliases, { 11: 'One' });
+  assert.deepEqual(local.saved, {
+    2: { url: 'https://one.test/', alias: 'One' },
+  });
+  assert.equal(badges.get(22), '1');
+  assert.equal(badges.get(11), '2');
+  await send({ command: 'swap', key: '2', to: '5' });
+  assert.deepEqual(bindings(), { 1: 22, 5: 11 });
+  assert.ok((await send({ command: 'set5', tabId: 22 })).error);
+});
+test('永久绑定优先复用相同网址，关闭后按需打开且不重复', async () => {
+  const { local, install, windows, removed, command, bindings, session } =
+    await setup();
+  local.saved = { 4: { url: 'https://two.test/', alias: 'My tab' } };
+  await install();
+  assert.deepEqual(bindings(), { 4: 22 });
+  assert.equal(windows.size, 2);
+  await removed(22);
+  windows.delete(22);
+  await command('switch4', { id: 11 });
+  await command('switch4', { id: 11 });
+  assert.equal(windows.size, 2);
+  assert.deepEqual(bindings(), { 4: 12 });
+  assert.deepEqual(session.aliases, { 12: 'My tab' });
+});
+test('关闭截图清空缓存，禁用后不再采集', async () => {
+  const { send, captures, command, previews } = await setup();
+  previews['preview:11'] = 'old';
+  await send({ command: 'preferences', options: { capture: false } });
+  await command('set1', { id: 11 });
+  assert.deepEqual(previews, {});
+  assert.deepEqual(captures, []);
+});
+import {
+  bookmarkRows,
+  closedRows,
+  searchRows,
+  running,
+} from '../src/results.js';
+import { defaults, pickerBounds, webUrl, preferences } from '../src/shared.js';
+import type { Item } from '../src/model.js';
+
+function fixture(
+  id: number,
+  key = '',
+  url = 'https://example.org/?id=1',
+): Item {
+  return {
+    id,
+    tab: {
+      id,
+      windowId: id === 3 ? 2 : 1,
+      index: id,
+      title: '开发文档',
+    } as chrome.tabs.Tab,
+    key,
+    url,
+    alias: '工具',
+    name: '工具',
+    saved: false,
+    other: id === 3,
+  };
+}
+test('跨来源搜索保留同网址的真实标签，按编号优先合并书签和关闭记录', () => {
+  const a = fixture(1, '2'),
+    b = fixture(2),
+    c = fixture(3, '', a.url + '0');
+  const model = { recent: [b, c, a], slots: [a] };
+  const books = bookmarkRows([
+    { url: a.url, title: 'example' },
+    { url: 'https://example.org/other', title: 'example' },
+  ] as chrome.bookmarks.BookmarkTreeNode[]);
+  const rows = searchRows(model, 'example', 'any', books, [
+    { ...books[1], kind: 'closed' },
+  ]);
+  assert.deepEqual(
+    rows.map((r) => r.group),
+    ['numbered', 'running', 'running', 'bookmark'],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.id),
+    [1, 2, 3, undefined],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.bookmarked),
+    [true, true, false, true],
+  );
+  assert.equal(searchRows(model, 'example', 'running', [], []).length, 3);
+  assert.equal(searchRows(model, 'example', 'bookmark', books, []).length, 2);
+  assert.deepEqual(
+    running({ ...model, items: [c, b, a], prefs: defaults }).map((r) => r.id),
+    [1, 2, 3],
+  );
+});
+test('中文原始标题与别名均支持全拼和首字母', () => {
+  const a = fixture(1, '1');
+  for (const q of ['工具', 'gongju', 'gj', 'kaifawendang', 'kfwd'])
+    assert.equal(
+      searchRows({ recent: [a], slots: [a] }, q, 'numbered', [], [])[0]?.id,
+      1,
+    );
+});
+test('过滤危险地址、书签目录和扩展自己的关闭记录', () => {
+  for (const url of [
+    'javascript:alert(1)',
+    'file:///a',
+    'data:text/html,test',
+    'https://a:b@host',
+    'https://',
+  ])
+    assert.equal(webUrl(url), false);
+  assert.equal(
+    bookmarkRows([
+      { title: 'folder' },
+      { url: 'javascript:void(0)' },
+    ] as chrome.bookmarks.BookmarkTreeNode[]).length,
+    0,
+  );
+  const base = 'chrome-extension://test/';
+  const rows = closedRows(
+    [
+      {
+        lastModified: 123,
+        window: {
+          sessionId: '42',
+          tabs: [
+            { url: base + 'picker.html' },
+            { url: 'https://a.test/', sessionId: '4' },
+          ],
+        },
+      },
+    ] as chrome.sessions.Session[],
+    base,
+  );
+  assert.equal(rows[0].children?.length, 1);
+  assert.equal(rows[0].timestamp, 123000);
+  assert.equal(rows[0].sessionId, '42');
+});
+test('两种小窗各自使用默认大小，记忆位置可独立开关', () => {
+  const win = { width: 1200, height: 900, top: 20, left: 50 };
+  const last = { width: 800, height: 600, left: 21, top: 45 };
+  assert.equal(pickerBounds('assign', win, {}, defaults).width, 720);
+  assert.equal(pickerBounds('switch', win, {}, defaults).width, 480);
+  assert.deepEqual(pickerBounds('switch', win, last, defaults), {
+    width: 800,
+    height: 600,
+    left: 250,
+    top: 170,
+  });
+  assert.deepEqual(
+    pickerBounds('assign', win, last, { ...defaults, rememberPosition: true }),
+    last,
+  );
+});
+test('单页隐藏预览清理缓存，并在重新允许前跳过补图', async () => {
+  const { send, previews, captures } = await setup();
+  await send({ command: 'set2', tabId: 11 });
+  previews['preview:11'] = 'cached';
+  await send({ command: 'toggle-preview', tabId: 11, value: 'hide' });
+  assert.equal(previews['preview:11'], undefined);
+  const count = captures.length;
+  await send({ command: 'preview', tabId: 11 });
+  assert.equal(captures.length, count);
+  await send({ command: 'toggle-preview', tabId: 11, value: 'show' });
+  assert.equal(captures.length, count + 1);
+});
+test('无会话 ID 时拒绝恢复，拒绝通过新标签页执行脚本', async () => {
+  const { send } = await setup();
+  assert.ok((await send({ command: 'restore' })).error);
+  assert.ok(
+    (await send({ command: 'new-tab', value: 'javascript:alert(1)' })).error,
+  );
+});
+test('最近打开按创建时间倒序，切回旧标签不改变顺序，替换与关闭同步更新', async () => {
+  const { session, created, activated, removed, replaced } = await setup();
+  await created({ id: 11, url: 'https://one.test/' });
+  await created({ id: 22, url: 'https://two.test/' });
+  await created({
+    id: 33,
+    url: 'chrome-extension://test/picker.html?mode=switch',
+  });
+  await activated({ tabId: 11 });
+  assert.deepEqual(session.opened, [22, 11]);
+  await replaced(44, 11);
+  assert.deepEqual(session.opened, [22, 44]);
+  await removed(22);
+  assert.deepEqual(session.opened, [44]);
+});
+test('撤回权限后拒绝恢复和外部搜索', async () => {
+  const { send } = await setup();
+  assert.match(
+    (await send({ command: 'restore', value: '42' })).error!,
+    /授权/,
+  );
+  assert.match(
+    (await send({ command: 'web-search', value: 'example' })).error!,
+    /授权/,
+  );
+});
+test('默认列表，升级优先保留设置页视图和关闭预览的意愿，移除旧分区选项', () => {
+  assert.equal(preferences().layout, 'list');
+  assert.equal(preferences().widePreview, true);
+  const old = {
+    layout: 'icons',
+    switchLayout: 'cards',
+    runningLayout: 'list',
+    hover: false,
+  };
+  const prefs = preferences(old);
+  assert.equal(prefs.layout, 'icons');
+  assert.equal(prefs.widePreview, false);
+  assert.equal(preferences({ switchLayout: 'cards' }).layout, 'cards');
+  assert.deepEqual(Object.keys(prefs), Object.keys(defaults));
+  assert.equal(preferences({ layout: 'unknown' }).layout, 'list');
+});
+test('窗口位置超出屏幕时，重试由浏览器决定位置', async () => {
+  const { command, windowApi } = await setup();
+  Object.assign(chrome.runtime, {
+    getURL: (path: string) => 'chrome-extension://test/' + path,
+  });
+  const attempts: Array<{
+    left?: number;
+    top?: number;
+    width: number;
+    height: number;
+  }> = [];
+  Object.assign(windowApi, {
+    get: async () => ({ width: 1600, height: 900, left: 1000, top: 0 }),
+    create: async (bounds: (typeof attempts)[number]) => {
+      attempts.push(bounds);
+      if (bounds.left !== undefined) throw Error('Invalid value for bounds');
+    },
+  });
+  await command('switch-number', { id: 11, windowId: 1 });
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[0].left, 1560);
+  assert.equal(attempts[1].width, 480);
+  assert.equal(attempts[1].height, 570);
+  assert.ok(!('left' in attempts[1]) && !('top' in attempts[1]));
+});
