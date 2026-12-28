@@ -23,7 +23,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Kbd } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import { t, shortcuts, type Run } from './model';
-import { defaults, type Prefs } from './shared';
+import { languages, defaults, type Prefs } from './shared';
 
 export function Settings({
   prefs,
@@ -80,10 +80,10 @@ export function Settings({
     );
   }
   const commands = [
-    ['assign-number', t('设置当前页编号', 'Assign number')],
-    ['switch-number', t('切换标签页', 'Switch tabs')],
-    ['previous-tab', t('上一页签', 'Previous tab')],
-    ['open-side-panel', t('开关侧边栏', 'Toggle side panel')],
+    ['assign-number', t('assignCurrent')],
+    ['switch-number', t('switchTabs')],
+    ['previous-tab', t('previousTab')],
+    ['open-side-panel', t('toggleSidePanel')],
   ];
   return (
     <section id="prefs" className="mx-auto w-full max-w-lg">
@@ -91,32 +91,48 @@ export function Settings({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={t('返回', 'Back')}
+          aria-label={t('back')}
           onClick={back}
         >
           <ArrowLeft />
         </Button>
-        <h1>{t('设置', 'Settings')}</h1>
+        <h1>{t('settings')}</h1>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={t('关闭设置', 'Close settings')}
+          aria-label={t('closeSettings')}
           onClick={back}
         >
           <X />
         </Button>
       </header>
       <div className="p-4 flex flex-col gap-5">
+        <Field>
+          <FieldLabel htmlFor="language">{t('language')}</FieldLabel>
+          <select
+            id="language"
+            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            value={prefs.language}
+            onChange={(event) => void update({ language: event.target.value })}
+          >
+            <option value="auto">{t('auto')}</option>
+            {Object.entries(languages).map(([code, label]) => (
+              <option key={code} lang={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
         <FieldSet>
           <FieldLegend>
             <Keyboard />
-            {t('快捷键', 'Shortcuts')}
+            {t('shortcuts')}
           </FieldLegend>
           <div className="flex flex-col gap-2.5">
             {commands.map(([key, label]) => (
               <div className="flex items-center justify-between" key={key}>
                 {label}
-                <Kbd>{shortcuts[key] || t('未绑定', 'Not set')}</Kbd>
+                <Kbd>{shortcuts[key] || t('notSet')}</Kbd>
               </div>
             ))}
           </div>
@@ -131,7 +147,7 @@ export function Settings({
               })
             }
           >
-            {t('自定义快捷键', 'Edit shortcuts')}
+            {t('editShortcuts')}
             <ArrowUpRight data-icon="inline-end" />
           </Button>
         </FieldSet>
@@ -139,33 +155,21 @@ export function Settings({
         <FieldSet>
           <FieldLegend>
             <MousePointer2 />
-            {t('行为设置', 'Behavior')}
+            {t('behavior')}
           </FieldLegend>
           <FieldGroup className="gap-3">
-            {toggle(
-              'toggle',
-              t('再次按快捷键收起侧边栏', 'Toggle panel with shortcut'),
-            )}
-            {toggle(
-              'closeAfter',
-              t('切换后收起侧边栏', 'Close panel after switching'),
-            )}
-            {toggle(
-              'notify',
-              t('编号成功通知', 'Show assignment notifications'),
-            )}
-            {toggle('rememberSize', t('记住小窗大小', 'Remember window sizes'))}
-            {toggle(
-              'rememberPosition',
-              t('记住小窗位置', 'Remember window positions'),
-            )}
+            {toggle('toggle', t('togglePanelWithShortcut'))}
+            {toggle('closeAfter', t('closePanelAfterSwitching'))}
+            {toggle('notify', t('showAssignmentNotifications'))}
+            {toggle('rememberSize', t('rememberWindowSizes'))}
+            {toggle('rememberPosition', t('rememberWindowPositions'))}
             <Button
               variant="outline"
               onClick={() =>
                 chrome.storage.local.remove(['bounds:assign', 'bounds:switch'])
               }
             >
-              {t('重置小窗大小和位置', 'Reset window bounds')}
+              {t('resetWindowBounds')}
             </Button>
           </FieldGroup>
         </FieldSet>
@@ -173,66 +177,45 @@ export function Settings({
         <FieldSet>
           <FieldLegend>
             <SlidersHorizontal />
-            {t('外观与布局', 'Appearance & layout')}
+            {t('appearanceLayout')}
           </FieldLegend>
           <FieldGroup className="gap-4">
-            {options('theme', t('外观', 'Appearance'), {
-              auto: t('跟随系统', 'System'),
-              light: t('浅色', 'Light'),
-              dark: t('深色', 'Dark'),
+            {options('theme', t('appearance'), {
+              auto: t('system'),
+              light: t('light'),
+              dark: t('dark'),
             })}
-            {options('language', t('界面语言', 'Language'), {
-              auto: t('跟随浏览器', 'Auto'),
-              zh: '简体中文',
-              en: 'English',
+            {options('layout', t('viewMode'), {
+              list: t('list'),
+              cards: t('grid'),
+              icons: t('icons'),
             })}
-            {options('layout', t('视图模式', 'View mode'), {
-              list: t('列表', 'List'),
-              cards: t('网格', 'Grid'),
-              icons: t('图标', 'Icons'),
-            })}
-            <p className="text-muted-foreground text-xs">
-              {t(
-                '应用于侧边栏和切换小窗的所有分类及搜索结果。',
-                'Applies to all sections and searches in the side panel and switcher.',
-              )}
-            </p>
+            <p className="text-muted-foreground text-xs">{t('layoutHint')}</p>
             {prefs.layout === 'list' && (
               <>
-                {toggle(
-                  'widePreview',
-                  t('宽窗口显示预览', 'Preview in wide windows'),
-                )}
-                <p className="text-muted-foreground text-xs">
-                  {t(
-                    '切换小窗内容宽度达到 720 像素时，在右侧显示所选页面。',
-                    'Show the selected page on the right when the switcher is at least 720 px wide.',
-                  )}
-                </p>
+                {toggle('widePreview', t('previewInWideWindows'))}
+                <p className="text-muted-foreground text-xs">{t('wideHint')}</p>
               </>
             )}
             {prefs.layout === 'cards' &&
-              options('size', t('卡片大小', 'Card size'), {
-                small: t('紧凑', 'Small'),
-                medium: t('标准', 'Medium'),
-                large: t('宽松', 'Large'),
+              options('size', t('cardSize'), {
+                small: t('small'),
+                medium: t('medium'),
+                large: t('large'),
               })}
-            {toggle('domain', t('显示网站域名', 'Show domains'))}
-            {toggle('status', t('显示标签页状态', 'Show tab status'))}
+            {toggle('domain', t('showDomains'))}
+            {toggle('status', t('showTabStatus'))}
           </FieldGroup>
         </FieldSet>
         <Separator />
         <FieldSet>
           <FieldLegend>
             <Shield />
-            {t('隐私', 'Privacy')}
+            {t('privacy')}
           </FieldLegend>
-          {toggle('capture', t('自动截图', 'Automatic previews'))}
+          {toggle('capture', t('automaticPreviews'))}
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {t(
-              '只在浏览器会话内缓存已编号页面的缩略图。关闭后清空缓存。',
-              'Previews of numbered tabs stay in this session. Turning this off clears them.',
-            )}
+            {t('privacyHint')}
           </p>
           <Button
             variant="outline"
@@ -246,16 +229,14 @@ export function Settings({
             ) : (
               <Trash2 data-icon="inline-start" />
             )}
-            {cleared
-              ? t('已清除，再次清除', 'Cleared · Clear again')
-              : t('清除缩略图缓存', 'Clear previews')}
+            {cleared ? t('clearedClearAgain') : t('clearPreviews')}
           </Button>
         </FieldSet>
         <Separator />
         <div className="flex justify-between items-center text-muted-foreground text-xs">
           TabHop v{chrome.runtime.getManifest().version}
           <Button size="xs" variant="ghost" onClick={() => update(defaults)}>
-            {t('恢复默认设置', 'Reset settings')}
+            {t('resetSettings')}
           </Button>
         </div>
       </div>

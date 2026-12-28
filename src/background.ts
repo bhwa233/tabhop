@@ -7,7 +7,8 @@ import {
   numberOf,
   keys,
   usable,
-  english,
+  resolveLocale,
+  loadMessages,
   byRecency,
   type Session,
   type Local,
@@ -262,10 +263,11 @@ function perform({
 }: Input) {
   return serial(async (s) => {
     const { bindings, saved, aliases, prefs } = s;
-    const say = (zh: string, en: string) => (english(prefs) ? en : zh);
+    const messages = () => loadMessages(resolveLocale(prefs.language));
     if (command === 'preferences' && options) {
       const next = { ...prefs, ...options };
       await chrome.storage.local.set({ prefs: next });
+      if (next.language !== prefs.language) await syncMenus(next.language);
       if (!next.capture) await clearPreviews();
       return;
     }
@@ -345,14 +347,9 @@ function perform({
         new URL(url).password ||
         url !== value
       )
-        throw Error(
-          say(
-            '仅可保存普通窗口中未变化的 HTTP(S) 地址',
-            'Only unchanged HTTP(S) addresses in normal windows can be saved.',
-          ),
-        );
+        throw Error((await messages()).invalidUrl);
       if (Object.values(saved).some((item) => item.url === url))
-        throw Error(say('此网址已永久绑定', 'URL already saved'));
+        throw Error((await messages()).duplicateUrl);
       saved[old] = { url, alias: aliases[id] };
       return commit(s, before, true);
     }
@@ -365,16 +362,14 @@ function perform({
     if (!/^set[1-9]$/.test(command)) return;
     const key = command.slice(-1);
     if (key !== old && saved[key])
-      throw Error(
-        say('请先取消目标编号的永久绑定', 'Remove the saved binding first'),
-      );
+      throw Error((await messages()).protectedSlot);
     if (old && old !== key) {
       delete bindings[old];
       if (saved[old]) swap(saved, old, key);
     }
     bindings[key] = id;
     await commit(s, before, !!saved[key]);
-    if (prefs.notify) notify(say('已设为 ' + key + ' 号', 'Assigned ' + key));
+    if (prefs.notify) notify((await messages()).assigned.replace('{n}', key));
     if (prefs.capture) schedulePreview(id);
   });
 }
@@ -475,6 +470,7 @@ chrome.tabs.onUpdated.addListener((id, change, tab) => {
 
 async function initialize() {
   return serial(async (s) => {
+    await syncMenus(s.prefs.language);
     const tabs = (await chrome.tabs.query({})).filter(usable);
     await restore(s, tabs);
     if (!s.recent.length) {
@@ -574,8 +570,9 @@ chrome.runtime.onMessage.addListener((input: Input, sender, respond) => {
   return true;
 });
 
-chrome.runtime.onInstalled.addListener(() => {
-  const en = !chrome.i18n.getUILanguage().startsWith('zh');
+async function syncMenus(language: string) {
+  const messages = await loadMessages(resolveLocale(language));
+  await chrome.contextMenus.removeAll();
   const contexts: chrome.contextMenus.CreateProperties['contexts'] = [
     'page',
     'action',
@@ -585,24 +582,24 @@ chrome.runtime.onInstalled.addListener(() => {
 
   chrome.contextMenus.create({
     id: 'number',
-    title: en ? 'Assign number' : '设置标签页编号',
+    title: messages.assignNumber,
     contexts,
   });
   for (const key of keys)
     chrome.contextMenus.create({
       id: 'set' + key,
       parentId: 'number',
-      title: en ? 'Slot ' + key : key + ' 号',
+      title: messages.slot.replace('{n}', key),
       contexts,
     });
   chrome.contextMenus.create({
     id: 'clear',
     parentId: 'number',
-    title: en ? 'Remove number' : '取消编号',
+    title: messages.unassign,
     contexts,
   });
-  return initialize();
-});
+}
+chrome.runtime.onInstalled.addListener(initialize);
 chrome.contextMenus.onClicked.addListener(({ menuItemId }, tab) =>
   perform({ command: String(menuItemId), tabId: tab?.id }).catch((e) =>
     notify(e.message),

@@ -2,7 +2,9 @@ import {
   byRecency,
   defaults,
   preferences,
-  english,
+  resolveLocale,
+  loadMessages,
+  type Messages,
   initial,
   keys,
   numberOf,
@@ -38,17 +40,24 @@ export type Item = {
   other?: boolean;
 };
 
+async function readPreferences() {
+  const { saved, prefs: raw } = await chrome.storage.local.get<Local>({
+    saved: {},
+    prefs: defaults,
+  });
+  const prefs = preferences(raw);
+  const locale = resolveLocale(prefs.language);
+  return { saved, prefs, locale, messages: await loadMessages(locale) };
+}
 export async function readModel() {
   const [session, local, all, { id: windowId }] = await Promise.all([
     chrome.storage.session.get<Session>(initial),
-    chrome.storage.local.get<Local>({ saved: {}, prefs: defaults }),
+    readPreferences(),
     chrome.tabs.query({}),
     currentWindow,
   ]);
   const { bindings, aliases, recent, opened } = session;
-  const { saved } = local;
-  const prefs = preferences(local.prefs);
-  const en = english(prefs);
+  const { saved, prefs, locale, messages } = local;
   const tabs = all.filter(usable);
   const ordered = byRecency(tabs, recent);
   const active = picker
@@ -63,7 +72,7 @@ export async function readModel() {
       id,
       tab,
       url: tab.url || tab.pendingUrl || '',
-      name: alias || tab.title || tab.url || (en ? 'Untitled' : '无标题'),
+      name: alias || tab.title || tab.url || messages.untitled,
       alias,
       saved: !!saved[key],
 
@@ -88,7 +97,8 @@ export async function readModel() {
   }
   return {
     prefs,
-    en,
+    locale,
+    messages,
     items,
     slots,
     current: byId.get(active?.id!),
@@ -274,12 +284,12 @@ if (picker && data.current?.key)
     command: 'preview',
     tabId: data.current.id,
   });
-export const t = (zh: string, en: string) => (data.en ? en : zh);
+export const t = (key: keyof Messages) => data.messages[key];
 export function host(url: string) {
   if (!url) return '';
   const page = new URL(url);
   return page.protocol === 'file:'
-    ? t('本地文件', 'Local file')
+    ? t('localFile')
     : page.host || page.protocol;
 }
 export function favicon(url: string) {

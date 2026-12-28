@@ -1,3 +1,4 @@
+import { languages, type Messages } from './src/shared.js';
 import {
   readdirSync,
   existsSync,
@@ -39,25 +40,24 @@ for (const output of ui.outputFiles)
   files['js/' + basename(output.path)] = Buffer.from(output.contents);
 for (const name of ['background', 'shared'])
   files['js/' + name + '.js'] = readFileSync('dist/src/' + name + '.js');
-for (const locale of ['zh_CN', 'en']) {
-  const en = locale === 'en';
+const readLocale = (code: string): Messages =>
+  JSON.parse(readFileSync('locales/' + code + '.json', 'utf8'));
+const fallback = readLocale('en');
+for (const code of Object.keys(languages)) {
+  const text = { ...fallback, ...readLocale(code) };
+  files['lang/' + code + '.json'] = Buffer.from(JSON.stringify(text));
+  const locale = code === 'zh' ? 'zh_CN' : code.replace('-', '_');
   const messages: Record<string, string> = {
-    name: en ? 'TabHop · Quick tab switcher' : 'TabHop · 快速切换标签页',
-    description: en
-      ? 'Number tabs 1–9, switch across windows by keyboard, and find open tabs by title, URL or alias with page previews.'
-      : '给常用标签页编号，按数字跨窗口切换。用标题、网址、别名或拼音查找已打开的页面，在侧边栏查看缩略图。',
-    open_side_panel: en ? 'Toggle side panel' : '开关侧边栏',
-    previous_tab: en ? 'Return to previous tab' : '返回上一页签',
-    assign_number: en ? 'Number current tab' : '打开编号小窗',
-    switch_number: en ? 'Switch by number' : '打开切换小窗',
+    name: 'TabHop',
+    description: text.description,
+    open_side_panel: text.toggleSidePanel,
+    previous_tab: text.previousTab,
+    assign_number: text.assignCurrent,
+    switch_number: text.switchTabs,
   };
   for (let i = 1; i <= 9; i++) {
-    messages['set' + i] = en
-      ? 'Assign number ' + i
-      : '将当前页设为 ' + i + ' 号';
-    messages['switch' + i] = en
-      ? 'Switch to number ' + i
-      : '切换到 ' + i + ' 号标签页';
+    messages['set' + i] = text.setSlot.replace('{n}', String(i));
+    messages['switch' + i] = text.switchSlot.replace('{n}', String(i));
   }
   files['_locales/' + locale + '/messages.json'] = Buffer.from(
     JSON.stringify(

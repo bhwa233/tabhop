@@ -110,7 +110,7 @@ function watchWidth(listener: () => void) {
 const getData = () => data;
 function App() {
   const model = useSyncExternalStore(subscribe, getData);
-  const { prefs, slots, items, current, en } = model;
+  const { prefs, slots, items, current, locale } = model;
   const [mode, setMode] = useState(
     switching && !slots.length ? 'running' : 'numbered',
   );
@@ -135,14 +135,22 @@ function App() {
   useEffect(() => {
     if (switching && query) document.getElementById('list')?.scrollTo(0, 0);
   }, [query]);
-  const [searchFocused, setSearchFocused] = useState(false);
+  const [explicitSearch, setExplicitSearch] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const composing = useRef(false);
+  function commitSearch(value: string) {
+    setDraft(null);
+    setQuery(value);
+    setCursor(value ? 0 : -1);
+    setError('');
+  }
   const search = useRef<HTMLInputElement>(null);
 
   const currentId = current?.id;
   const labels = {
-    numbered: t('已编号', 'Numbered'),
-    running: t('运行中', 'Open tabs'),
-    opened: t('最近打开', 'Recently opened'),
+    numbered: t('numbered'),
+    running: t('openTabs'),
+    opened: t('recentlyOpened'),
   };
   const q = query.trim().toLowerCase();
   const layout = prefs.layout;
@@ -177,21 +185,21 @@ function App() {
     results.length > 0;
   const selected = results[cursor] ?? results[0];
   const selectedPreview = usePreview(split ? selected : undefined);
-  const searching = searchFocused || !!query;
+  const searching = explicitSearch || !!(draft ?? query);
 
   const windows = [...new Set(items.map((r) => r.tab!.windowId))];
   function heading(row: Item) {
     if (q) return row.key ? labels.numbered : labels.running;
     if (mode === 'running' && row.tab)
       return row.other
-        ? t('窗口 ', 'Window ') + (windows.indexOf(row.tab.windowId) + 1)
-        : t('当前窗口', 'Current window');
+        ? t('windowPrefix') + (windows.indexOf(row.tab.windowId) + 1)
+        : t('currentWindow');
     return '';
   }
   const title = assigning
-    ? t('分配标签页编号', 'Assign tab number')
+    ? t('assignTabNumber')
     : switching
-      ? t('切换标签页', 'Switch tabs')
+      ? t('switchTabs')
       : 'TabHop';
   const unbound = [
     'assign-number',
@@ -200,11 +208,11 @@ function App() {
     'open-side-panel',
   ].some((k) => !shortcuts[k]);
   useEffect(() => {
-    document.documentElement.lang = en ? 'en' : 'zh-CN';
-  }, [en]);
+    document.documentElement.lang = locale === 'zh' ? 'zh-CN' : locale;
+  }, [locale]);
   useEffect(() => setError(''), [currentId]);
   useEffect(() => {
-    if (settings) setSearchFocused(false);
+    if (settings) setExplicitSearch(false);
   }, [settings]);
   const run = useCallback<Run>(
     async (command, tabId = currentId, extra = {}) => {
@@ -263,20 +271,24 @@ function App() {
         document.querySelector('[role=menu]')
       )
         return;
-      const typing = document.activeElement === search.current;
-      // 组合输入的候选键交给输入法。首次 Process 事件到达时先建立输入焦点。
-      if (e.isComposing || e.keyCode === 229 || e.key === 'Process') {
-        if (switching && !settings && !typing) search.current?.focus();
+      const focused = document.activeElement === search.current;
+      const typing = focused && (panel || explicitSearch || !!(draft ?? query));
+      // 候选词的数字、空格、方向键和确认键全部交给输入法。
+      if (
+        composing.current ||
+        e.isComposing ||
+        e.keyCode === 229 ||
+        e.key === 'Process'
+      )
         return;
-      }
       if (e.key === 'Escape') {
         e.preventDefault();
         if (settings) setSettings(false);
         else if (typing || query) {
-          setQuery('');
-          setError('');
-          setCursor(-1);
-          search.current?.blur();
+          commitSearch('');
+          setExplicitSearch(false);
+          if (panel) search.current?.blur();
+          else search.current?.focus();
         } else if (panel) void closePanel();
         else window.close();
         return;
@@ -305,22 +317,24 @@ function App() {
         setCursor(-1);
         return;
       }
-      if (e.key === '/' && !typing && !assigning) {
+      if (e.key === '/' && !typing && !assigning && !query) {
+        setExplicitSearch(true);
         e.preventDefault();
         search.current?.focus();
         return;
       }
       const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
-      if (digit && !typing && !query && !e.repeat) {
+      if (digit && !typing && !query) {
         e.preventDefault();
+        if (e.repeat) return;
         if (assigning) assign(digit);
         else if (e.shiftKey && currentId !== undefined) void run('set' + digit);
         else if (slots.some((row) => row.key === digit))
           void run('switch' + digit);
-        else setError(t('此编号尚未设置', 'Unassigned number'));
+        else setError(t('unassignedNumber'));
         return;
       }
-      if (switching && !typing && e.key.length === 1 && e.key !== ' ') {
+      if (switching && !focused && e.key.length === 1 && e.key !== ' ') {
         // 让浏览器负责本次按键的默认输入，避免重复插入或丢失首字。
         search.current?.focus();
         return;
@@ -349,7 +363,7 @@ function App() {
       } else if (
         e.key === 'Enter' &&
         !e.repeat &&
-        (cursor >= 0 || typing || document.activeElement === document.body)
+        (cursor >= 0 || focused || document.activeElement === document.body)
       ) {
         e.preventDefault();
         if (assigning) {
@@ -375,19 +389,15 @@ function App() {
       {panel && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t('外观', 'Appearance')}
-            >
+            <Button variant="ghost" size="icon-sm" title={t('appearance')}>
               {prefs.theme === 'dark' ? <Moon /> : <Sun />}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {Object.entries({
-              auto: t('跟随系统', 'System'),
-              light: t('浅色', 'Light'),
-              dark: t('深色', 'Dark'),
+              auto: t('system'),
+              light: t('light'),
+              dark: t('dark'),
             }).map(([key, label]) => (
               <DropdownMenuItem
                 key={key}
@@ -410,7 +420,7 @@ function App() {
         size="icon-sm"
         id="settings"
         className={cn(unbound && 'unbound')}
-        title={t('设置', 'Settings')}
+        title={t('settings')}
         onClick={() => startTransition(() => setSettings(true))}
       >
         <Settings2 />
@@ -419,7 +429,7 @@ function App() {
         <Button
           variant="ghost"
           size="icon-sm"
-          title={t('关闭', 'Close')}
+          title={t('close')}
           onClick={() => window.close()}
         >
           <X />
@@ -436,13 +446,13 @@ function App() {
       onClick={() => run('previous-tab')}
     >
       <ArrowLeft data-icon="inline-start" />
-      {t('上一页签', 'Previous')}
+      {t('previous')}
       {shortcuts['previous-tab'] && <Kbd>{shortcuts['previous-tab']}</Kbd>}
     </Button>
   );
   const currentNumber = current?.key && (
     <Badge variant="secondary">
-      {t('已编号 ', 'No. ')}
+      {t('numberPrefix')}
       {current.key}
     </Badge>
   );
@@ -461,7 +471,7 @@ function App() {
           </div>
         </>
       ) : (
-        <small>{t('请先选择网页', 'Select a web page first')}</small>
+        <small>{t('selectAWebPageFirst')}</small>
       )}
     </div>
   );
@@ -480,10 +490,10 @@ function App() {
             disabled={!current}
             title={
               selected
-                ? t('解除编号', 'Unassign')
+                ? t('unassign')
                 : row
-                  ? t('替换 ', 'Replace ') + row.name
-                  : t('设为 ', 'Assign ') + key
+                  ? t('replacePrefix') + row.name
+                  : t('assignPrefix') + key
             }
             {...dropSlot(key, run)}
             onClick={() => assign(key)}
@@ -502,27 +512,42 @@ function App() {
       <InputGroupInput
         id="search"
         ref={search}
-        onFocus={() => setSearchFocused(true)}
-        onBlur={() => setSearchFocused(false)}
-        value={query}
+        autoFocus={switching}
+        onFocus={() => {
+          if (panel) setExplicitSearch(true);
+        }}
+        onClick={() => setExplicitSearch(true)}
+        onBlur={() => {
+          setExplicitSearch(false);
+          if (composing.current) {
+            composing.current = false;
+            setDraft(null);
+          }
+        }}
+        onCompositionStart={() => {
+          composing.current = true;
+        }}
+        onCompositionEnd={(e) => {
+          composing.current = false;
+          commitSearch(e.currentTarget.value);
+        }}
+        value={draft ?? query}
         autoComplete="off"
         spellCheck={false}
-        placeholder={t('搜索标题、网址或别名', 'Search tabs, URLs or aliases')}
-        aria-label={t('搜索标签页', 'Search tabs')}
+        placeholder={t('searchTabsUrlsOrAliases')}
+        aria-label={t('searchTabs')}
         onChange={(e) => {
-          setQuery(e.target.value);
-          setCursor(e.target.value ? 0 : -1);
-          setError('');
+          if (composing.current) setDraft(e.target.value);
+          else commitSearch(e.target.value);
         }}
       />
       <InputGroupAddon align="inline-end">
         {query ? (
           <InputGroupButton
             size="icon-xs"
-            aria-label={t('清空搜索', 'Clear')}
+            aria-label={t('clear')}
             onClick={() => {
-              setQuery('');
-              setCursor(-1);
+              commitSearch('');
               search.current?.focus();
             }}
           >
@@ -539,13 +564,13 @@ function App() {
       value={mode}
       onValueChange={(value) => {
         setMode(value);
-        setCursor(-1);
-        setQuery('');
+        commitSearch('');
+        if (switching) search.current?.focus();
       }}
     >
       <TabsList id="modes">
         <TabsTrigger value="numbered" data-mode="numbered">
-          {t('已编号', 'Numbered')} {slots.length}
+          {t('numbered')} {slots.length}
         </TabsTrigger>
         <TabsTrigger value="running" data-mode="running">
           {labels.running}
@@ -557,9 +582,9 @@ function App() {
     </Tabs>
   );
   const layouts = [
-    { name: 'list', label: t('列表', 'List'), icon: List },
-    { name: 'cards', label: t('网格', 'Grid'), icon: LayoutGrid },
-    { name: 'icons', label: t('图标', 'Icons'), icon: Grid2X2 },
+    { name: 'list', label: t('list'), icon: List },
+    { name: 'cards', label: t('grid'), icon: LayoutGrid },
+    { name: 'icons', label: t('icons'), icon: Grid2X2 },
   ];
   const LayoutIcon = layouts.find((l) => l.name === layout)!.icon;
   const layoutMenu = (
@@ -569,7 +594,7 @@ function App() {
           variant="outline"
           size="icon"
           id="layout"
-          aria-label={t('切换视图', 'Change view')}
+          aria-label={t('changeView')}
         >
           <LayoutIcon />
         </Button>
@@ -595,12 +620,12 @@ function App() {
         {layout === 'cards' && (
           <DropdownMenuGroup className="border-t mt-1 pt-1">
             <p className="px-2 py-1 text-xs text-muted-foreground">
-              {t('卡片大小', 'Card size')}
+              {t('cardSize')}
             </p>
             {Object.entries({
-              small: t('紧凑', 'Small'),
-              medium: t('标准', 'Medium'),
-              large: t('宽松', 'Large'),
+              small: t('small'),
+              medium: t('medium'),
+              large: t('large'),
             }).map(([size, label]) => (
               <DropdownMenuItem
                 key={size}
@@ -641,7 +666,7 @@ function App() {
         {panel && (
           <section className="assign-section">
             <div className="line">
-              <h2>{t('当前页编号', 'Number this tab')}</h2>
+              <h2>{t('numberThisTab')}</h2>
               {currentNumber}
             </div>
             {currentPage}
@@ -658,7 +683,7 @@ function App() {
           <section className="tools">
             {panel && (
               <div className="line">
-                <h2>{t('切换标签页', 'Switch tabs')}</h2>
+                <h2>{t('switchTabs')}</h2>
                 {previous}
               </div>
             )}
@@ -672,12 +697,12 @@ function App() {
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    setQuery('');
-                    setCursor(-1);
+                    commitSearch('');
+                    if (switching) search.current?.focus();
                   }}
                 >
                   <ArrowLeft />
-                  {t('搜索结果', 'Results')} · {results.length}
+                  {t('results')} · {results.length}
                 </Button>
               ) : (
                 modes
@@ -691,17 +716,17 @@ function App() {
                         id="sort"
                         size="icon-sm"
                         variant="ghost"
-                        title={t('排序', 'Sort')}
+                        title={t('sort')}
                       >
                         <ArrowDownUp />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       {Object.entries({
-                        index: t('标签顺序', 'Tab order'),
-                        recent: t('最近访问', 'Last accessed'),
-                        domain: t('域名', 'Domain'),
-                        title: t('标题', 'Title'),
+                        index: t('tabOrder'),
+                        recent: t('lastAccessed'),
+                        domain: t('domain'),
+                        title: t('title'),
                       }).map(([sort, label]) => (
                         <DropdownMenuItem
                           key={sort}
@@ -766,7 +791,7 @@ function App() {
                         <span className="truncate">{row.name}</span>
                       </>
                     ) : (
-                      t('空闲', 'Available')
+                      t('available')
                     )}
                   </span>
                 </Button>
@@ -804,33 +829,24 @@ function App() {
                     </EmptyMedia>
                     <EmptyTitle>
                       {q
-                        ? t('没有匹配的页面', 'No matching tabs')
+                        ? t('noMatchingTabs')
                         : mode === 'running' || mode === 'opened'
-                          ? t('没有运行中的页面', 'No open tabs')
-                          : t('还没有编号的标签页', 'No numbered tabs')}
+                          ? t('noOpenTabs')
+                          : t('noNumberedTabs')}
                     </EmptyTitle>
                     <EmptyDescription>
                       {q
-                        ? t(
-                            '试试其他标题、网址或别名',
-                            'Try a different title, URL or alias',
-                          )
+                        ? t('searchHint')
                         : mode !== 'numbered'
                           ? null
-                          : t(
-                              '选择上方的数字，给当前页编号',
-                              'Choose a number above to get started',
-                            )}
+                          : t('assignHint')}
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               )}
             </div>
             {split && selected && (
-              <aside
-                className="side-preview"
-                aria-label={t('网页预览', 'Page preview')}
-              >
+              <aside className="side-preview" aria-label={t('pagePreview')}>
                 <Visual row={selected} />
                 <div className="flex items-start gap-2">
                   {selected.key && <Kbd>{selected.key}</Kbd>}
@@ -844,9 +860,7 @@ function App() {
                   </small>
                 )}
                 {selected.id !== undefined && selected.id === currentId && (
-                  <Badge variant="secondary">
-                    {t('当前标签页', 'Current tab')}
-                  </Badge>
+                  <Badge variant="secondary">{t('currentTab')}</Badge>
                 )}
               </aside>
             )}
@@ -857,28 +871,28 @@ function App() {
         {!searching && (
           <span>
             <Kbd>1–9</Kbd>
-            {assigning ? t('编号', 'Assign') : t('切换', 'Switch')}
+            {assigning ? t('assign') : t('switch')}
           </span>
         )}
         {picker ? (
           <>
             <span>
               <Kbd>↑ ↓</Kbd>
-              {t('选择', 'Select')}
+              {t('select')}
             </span>
             <span>
               <Kbd>Enter</Kbd>
-              {t('确认', 'Confirm')}
+              {t('confirm')}
             </span>
             <span>
               <Kbd>Esc</Kbd>
-              {searching ? t('退出搜索', 'Exit search') : t('关闭', 'Close')}
+              {searching ? t('exitSearch') : t('close')}
             </span>
           </>
         ) : (
           <span>
             <Kbd>Shift</Kbd> + <Kbd>1–9</Kbd>
-            {t('编号', 'Assign')}
+            {t('assign')}
           </span>
         )}
       </footer>

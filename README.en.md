@@ -1,4 +1,4 @@
-# TabHop 2.0.1
+# TabHop 2.1.0
 
 [简体中文](README.md) · English
 
@@ -26,10 +26,10 @@ These are suggested bindings. After an upgrade or a conflict, check the actual b
 ## Switch and search
 
 - Click the toolbar icon to open the side panel. Use the number buttons at the top to assign or remove a number. Drag a numbered card to swap slots. Right-click a tab to rename, pin, mute, move or close it. Removing a number leaves the page open.
-- In the switcher, press 1–9 to jump directly. Press **/** or click the search field to start a query with a digit. Outside the search field, Shift + number assigns a slot and the left and right arrows change sections. Esc exits search first, then closes the window.
+- The switcher focuses search immediately and waits for IME composition to finish before updating results. Press 1–9 to jump directly. Press **/** or click the search field to start a query with a digit. Before typing, Shift + number assigns a slot and the left and right arrows change sections. Esc exits search first, then closes the window.
 - Search all open tabs and saved slots by title, alias or URL from any section. Chinese titles and aliases support full pinyin and initials. Numbered tabs appear first. Separate tabs with the same URL remain distinct. Use the up and down arrows to select a result and Enter to switch.
 - Open tabs are grouped by window. Sort by tab order, last visit, domain or title. Recently opened tabs are ordered by creation time in this extension session. Older tabs appear after them in browser order.
-- The switcher and side panel share List, Grid and Icons views. The numbering window always uses a grid. In List view, a switcher at least 720 px wide can show the selected page preview on the right. Settings include system, light and dark themes, English and Simplified Chinese, and separate window sizes for the two shortcuts.
+- The switcher and side panel share List, Grid and Icons views. The numbering window always uses a grid. In List view, a switcher at least 720 px wide can show the selected page preview on the right. Settings include system, light and dark themes, a language selector with ten languages and a browser default, and separate window sizes for the two shortcuts.
 
 ## Saved slots and privacy
 
@@ -52,4 +52,4 @@ pnpm install --frozen-lockfile
 pnpm test
 ```
 
-`pnpm test` builds the extension and runs the tests. Use `pnpm build` to build alone. The unpacked extension goes into `switchTab/`. The same archive is written to `dist/TabHop-2.0.1.zip` and `switchTab.zip`. The version comes from `public/manifest.json`. Generated packages stay out of Git.
+`pnpm test` builds the extension and runs the tests. Use `pnpm build` to build alone. The unpacked extension goes into `switchTab/`. The same archive is written to `dist/TabHop-2.1.0.zip` and `switchTab.zip`. The version comes from `public/manifest.json`. Generated packages stay out of Git.

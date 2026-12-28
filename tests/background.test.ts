@@ -4,7 +4,10 @@ import { test, beforeEach, afterEach, mock } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 
 beforeEach(() => mock.timers.enable({ apis: ['setTimeout'] }));
-afterEach(() => mock.timers.reset());
+afterEach(() => {
+  mock.timers.reset();
+  mock.restoreAll();
+});
 async function advance(ms = 0) {
   mock.timers.tick(ms);
   await setImmediate();
@@ -22,6 +25,13 @@ function event<Args extends unknown[]>() {
 }
 
 async function setup(supportsTab = false) {
+  mock.method(
+    globalThis,
+    'fetch',
+    async (url: string) =>
+      new Response(readFileSync('switchTab/' + url, 'utf8')),
+  );
+  const titles = new Map<string, string>();
   const entries = new Map<string, string[]>();
   const onClicked = event<[{ menuItemId: string }, { id: number }]>();
   const onInstalled = event<[]>();
@@ -150,7 +160,20 @@ async function setup(supportsTab = false) {
     contextMenus: {
       ContextType: supportsTab ? { TAB: 'tab' } : {},
       onClicked,
-      create({ id, contexts }: { id: string; contexts: string[] }) {
+      async removeAll() {
+        entries.clear();
+        titles.clear();
+      },
+      create({
+        id,
+        contexts,
+        title,
+      }: {
+        id: string;
+        contexts: string[];
+        title: string;
+      }) {
+        titles.set(id, title);
         entries.set(id, contexts);
       },
     },
@@ -179,6 +202,7 @@ async function setup(supportsTab = false) {
     menu: onClicked.fire,
     install: onInstalled.fire,
     entries,
+    titles,
     created: onCreated.fire,
     removed: onRemoved.fire,
     replaced: onReplaced.fire,
@@ -380,6 +404,50 @@ test('停留一秒后更新截图，返回上一页优先使用历史 ID', async
   assert.deepEqual(focused, [1]);
 });
 
+const nativeLocales = [
+  'zh_CN',
+  'zh_TW',
+  'en',
+  'ja',
+  'ko',
+  'de',
+  'fr',
+  'es',
+  'pt_BR',
+  'ru',
+];
+test('语言匹配、回退及每种语言的文本和占位符', () => {
+  for (const [input, expected] of Object.entries({
+    'zh-HK': 'zh-TW',
+    'zh-Hant': 'zh-TW',
+    'zh-CN': 'zh',
+    pt_BR: 'pt-BR',
+    'fr-CA': 'fr',
+    it: 'en',
+  }))
+    assert.equal(resolveLocale(input), expected);
+  const read = (code: string) =>
+    JSON.parse(readFileSync('locales/' + code + '.json', 'utf8'));
+  const base = read('en');
+  for (const code of Object.keys(languages)) {
+    const text = read(code);
+    assert.deepEqual(Object.keys(text).sort(), Object.keys(base).sort());
+    for (const key of Object.keys(base)) {
+      assert.ok(text[key].trim());
+      assert.equal(text[key].includes('{n}'), base[key].includes('{n}'));
+    }
+  }
+});
+test('语言设置即时更新右键菜单并保留原有菜单项目', async () => {
+  const { install, send, titles, local } = await setup();
+  await install();
+  assert.equal(titles.get('set1'), '第 1 号');
+  await send({ command: 'preferences', options: { language: 'de' } });
+  assert.equal(titles.get('set1'), 'Nummer 1');
+  assert.equal(titles.size, 11);
+  assert.equal((local.prefs as typeof defaults).language, 'de');
+});
+
 test('发布包与本地安装目录一致，命令说明与编号一致', () => {
   const files = unzipSync(readFileSync('switchTab.zip'));
   for (const [path, bytes] of Object.entries(files)) {
@@ -393,8 +461,9 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
     (path) => !/^js\/chunk-[\w-]+\.js$/.test(path),
   );
   assert.deepEqual(fixedFiles.sort(), [
-    '_locales/en/messages.json',
-    '_locales/zh_CN/messages.json',
+    ...nativeLocales
+      .map((locale) => '_locales/' + locale + '/messages.json')
+      .sort(),
     'icon.png',
     'icon16.png',
     'icon32.png',
@@ -404,6 +473,9 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
     'js/model.js',
     'js/popup.js',
     'js/shared.js',
+    ...Object.keys(languages)
+      .map((code) => 'lang/' + code + '.json')
+      .sort(),
     'manifest.json',
 
     'picker.html',
@@ -442,8 +514,8 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
     ).length,
     4,
   );
-  assert.equal(manifest.version, '2.0.1');
-  const messages = ['en', 'zh_CN'].map((locale) =>
+  assert.equal(manifest.version, '2.1.0');
+  const messages = nativeLocales.map((locale) =>
     JSON.parse(
       Buffer.from(files['_locales/' + locale + '/messages.json']).toString(),
     ),
@@ -560,7 +632,13 @@ test('关闭截图清空缓存，禁用后不再采集', async () => {
   assert.deepEqual(captures, []);
 });
 import { loadPinyin, searchRows, running } from '../src/results.js';
-import { defaults, pickerBounds, preferences } from '../src/shared.js';
+import {
+  defaults,
+  pickerBounds,
+  preferences,
+  languages,
+  resolveLocale,
+} from '../src/shared.js';
 import type { Item } from '../src/model.js';
 
 function fixture(

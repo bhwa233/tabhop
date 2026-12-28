@@ -9,6 +9,8 @@ if (location.pathname === '/picker.html') {
       if (
         !event.repeat &&
         !event.isComposing &&
+        event.keyCode !== 229 &&
+        event.key !== 'Process' &&
         /^(Digit|Numpad)[1-9]$/.test(event.code)
       )
         window.tabHopDigit = event;

@@ -48,10 +48,42 @@ export function preferences(
   return prefs;
 }
 export type Local = { saved: Saved; prefs: Prefs };
-export function english(prefs: Prefs) {
-  return prefs.language === 'auto'
-    ? !chrome.i18n.getUILanguage().startsWith('zh')
-    : prefs.language === 'en';
+export const languages = {
+  zh: '简体中文',
+  'zh-TW': '繁體中文',
+  en: 'English',
+  ja: '日本語',
+  ko: '한국어',
+  es: 'Español',
+  fr: 'Français',
+  de: 'Deutsch',
+  'pt-BR': 'Português (Brasil)',
+  ru: 'Русский',
+};
+export type Locale = keyof typeof languages;
+export type Messages = typeof import('../locales/en.json');
+export function resolveLocale(language: string): Locale {
+  const code = language === 'auto' ? chrome.i18n.getUILanguage() : language;
+  const [base, ...parts] = code.toLowerCase().split(/[-_]/);
+  if (base === 'zh')
+    return parts.some((p) => ['tw', 'hk', 'mo', 'hant'].includes(p))
+      ? 'zh-TW'
+      : 'zh';
+  if (base === 'pt') return 'pt-BR';
+  return Object.hasOwn(languages, base) ? (base as Locale) : 'en';
+}
+// 每个扩展页面只缓存当前语言，缺失的文案在构建时用英文补齐。
+let cached: { locale: Locale; messages: Promise<Messages> } | undefined;
+export function loadMessages(locale: Locale) {
+  if (cached?.locale === locale) return cached.messages;
+  const messages = fetch(
+    chrome.runtime.getURL('lang/' + locale + '.json'),
+  ).then(async (response) => {
+    if (!response.ok) throw Error(response.statusText);
+    return (await response.json()) as Messages;
+  });
+  cached = { locale, messages };
+  return messages;
 }
 export function numberOf(bindings: Bindings, id: number) {
   return keys.find((k) => bindings[k] === id);

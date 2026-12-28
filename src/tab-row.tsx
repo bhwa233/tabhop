@@ -87,10 +87,10 @@ export function EditDialog({
   const [alias, setAlias] = useState(row.alias);
   const title =
     type === 'alias'
-      ? t('修改别名', 'Rename tab')
+      ? t('renameTab')
       : type === 'save'
-        ? t('永久绑定网址', 'Save URL to slot')
-        : t('移除永久绑定？', 'Remove saved binding?');
+        ? t('saveUrlToSlot')
+        : t('removeSavedBinding');
   return (
     <Dialog
       open
@@ -98,16 +98,11 @@ export function EditDialog({
         if (!open) close();
       }}
     >
-      <DialogContent>
+      <DialogContent closeLabel={t('close')}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="break-all">
-            {type === 'alias'
-              ? t(
-                  '留空恢复原标题，网页本身不会被修改。',
-                  'Leave blank to use the original title.',
-                )
-              : row.url}
+            {type === 'alias' ? t('aliasHint') : row.url}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -124,9 +119,7 @@ export function EditDialog({
         >
           {type === 'alias' && (
             <Field>
-              <FieldLabel htmlFor="alias">
-                {t('显示名称', 'Display name')}
-              </FieldLabel>
+              <FieldLabel htmlFor="alias">{t('displayName')}</FieldLabel>
               <Input
                 autoFocus
                 id="alias"
@@ -138,22 +131,17 @@ export function EditDialog({
             </Field>
           )}
           {type === 'save' && (
-            <p className="text-muted-foreground text-sm">
-              {t(
-                '完整网址（含查询参数）将保存在本机，请勿保存敏感链接。',
-                'The entire URL including query parameters will be stored locally. Avoid sensitive links.',
-              )}
-            </p>
+            <p className="text-muted-foreground text-sm">{t('saveWarning')}</p>
           )}
           <DialogFooter className="flex-row justify-end">
             <Button type="button" variant="outline" onClick={close}>
-              {t('取消', 'Cancel')}
+              {t('cancel')}
             </Button>
             <Button
               type="submit"
               variant={type === 'forget' ? 'destructive' : 'default'}
             >
-              {type === 'forget' ? t('移除', 'Remove') : t('保存', 'Save')}
+              {type === 'forget' ? t('remove') : t('save')}
             </Button>
           </DialogFooter>
         </form>
@@ -197,18 +185,18 @@ function Status({ row }: { row: Item }) {
   const { tab } = row;
   return (
     <span className="status">
-      {row.saved && <Link2 aria-label={t('永久绑定', 'Saved')} />}
-      {!tab && t('未打开', 'Closed')}
-      {row.other && <ArrowUpRight aria-label={t('其他窗口', 'Other window')} />}
+      {row.saved && <Link2 aria-label={t('saved')} />}
+      {!tab && t('closed')}
+      {row.other && <ArrowUpRight aria-label={t('otherWindow')} />}
       {tab && data.prefs.status && (
         <>
-          {tab.pinned && <Pin aria-label={t('固定', 'Pinned')} />}
+          {tab.pinned && <Pin aria-label={t('pinned')} />}
           {tab.mutedInfo?.muted ? (
-            <VolumeX aria-label={t('静音', 'Muted')} />
+            <VolumeX aria-label={t('muted')} />
           ) : tab.audible ? (
-            <Volume2 aria-label={t('播放中', 'Playing')} />
+            <Volume2 aria-label={t('playing')} />
           ) : null}
-          {tab.discarded && <Moon aria-label={t('休眠', 'Sleeping')} />}
+          {tab.discarded && <Moon aria-label={t('sleeping')} />}
           {tab.status === 'loading' && (
             <LoaderCircle className="animate-spin" />
           )}
@@ -332,7 +320,7 @@ export const TabRow = memo(function TabRow({
           variant="ghost"
           size="icon-xs"
           className="remove"
-          title={t('解除编号，保留网页', 'Unassign, keep tab open')}
+          title={t('unassignKeepTabOpen')}
           onClick={unbind}
         >
           <X />
@@ -348,16 +336,14 @@ export const TabRow = memo(function TabRow({
         <ContextMenuGroup>
           <ContextMenuItem onSelect={jump}>
             <CornerDownLeft />
-            {t('切换到此页', 'Switch to tab')}
+            {t('switchToTab')}
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => edit({ type: 'alias', row })}>
             <Pencil />
-            {t('修改别名', 'Rename')}
+            {t('rename')}
           </ContextMenuItem>
           <ContextMenuLabel>
-            {key
-              ? t('移动 / 交换编号', 'Move or swap')
-              : t('设置编号', 'Assign number')}
+            {key ? t('moveOrSwap') : t('assignNumber')}
           </ContextMenuLabel>
           <div className="flex justify-between">
             {keys.map((n) => (
@@ -382,7 +368,7 @@ export const TabRow = memo(function TabRow({
               }}
             >
               <Unlink2 />
-              {t('改为临时绑定', 'Make temporary')}
+              {t('makeTemporary')}
             </ContextMenuItem>
           )}
           {key &&
@@ -392,7 +378,7 @@ export const TabRow = memo(function TabRow({
             /^https?:\/\//.test(url) && (
               <ContextMenuItem onSelect={() => edit({ type: 'save', row })}>
                 <Link2 />
-                {t('永久绑定网址', 'Save URL to slot')}
+                {t('saveUrlToSlot')}
               </ContextMenuItem>
             )}
           {key && tab && data.prefs.capture && (
@@ -403,15 +389,13 @@ export const TabRow = memo(function TabRow({
                 })
               }
             >
-              {row.hidden
-                ? t('允许此页截图', 'Allow previews')
-                : t('隐藏此页截图', 'Hide preview')}
+              {row.hidden ? t('allowPreviews') : t('hidePreview')}
             </ContextMenuItem>
           )}
           {key && (
             <ContextMenuItem onSelect={unbind}>
               <X />
-              {t('解除编号', 'Unassign')}
+              {t('unassign')}
             </ContextMenuItem>
           )}
         </ContextMenuGroup>
@@ -421,7 +405,7 @@ export const TabRow = memo(function TabRow({
               onSelect={() => void apply(navigator.clipboard.writeText(url))}
             >
               <Copy />
-              {t('复制网址', 'Copy URL')}
+              {t('copyUrl')}
             </ContextMenuItem>
           </ContextMenuGroup>
         )}
@@ -435,7 +419,7 @@ export const TabRow = memo(function TabRow({
                 }}
               >
                 <Pin />
-                {tab.pinned ? t('取消固定', 'Unpin') : t('固定标签页', 'Pin')}
+                {tab.pinned ? t('unpin') : t('pin')}
               </ContextMenuItem>
               <ContextMenuItem
                 onSelect={() => {
@@ -443,7 +427,7 @@ export const TabRow = memo(function TabRow({
                 }}
               >
                 {muted ? <Volume2 /> : <VolumeX />}
-                {muted ? t('取消静音', 'Unmute') : t('静音', 'Mute')}
+                {muted ? t('unmute') : t('mute')}
               </ContextMenuItem>
               {[
                 ...new Set(
@@ -465,7 +449,7 @@ export const TabRow = memo(function TabRow({
                 >
                   <AppWindow />
                   <span className="truncate">
-                    {t('移到窗口 · ', 'Move to · ')}
+                    {t('moveToPrefix')}
                     {data.items.find(
                       (r) => r.tab?.windowId === windowId && r.tab.active,
                     )?.name || windowId}
@@ -479,7 +463,7 @@ export const TabRow = memo(function TabRow({
                 }}
               >
                 <X />
-                {t('关闭标签页', 'Close tab')}
+                {t('closeTab')}
               </ContextMenuItem>
             </ContextMenuGroup>
           </>
