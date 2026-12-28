@@ -442,7 +442,7 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
     ).length,
     4,
   );
-  assert.equal(manifest.version, '2.0.0');
+  assert.equal(manifest.version, '2.0.1');
   const messages = ['en', 'zh_CN'].map((locale) =>
     JSON.parse(
       Buffer.from(files['_locales/' + locale + '/messages.json']).toString(),

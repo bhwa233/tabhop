@@ -20,16 +20,6 @@ const source = Number(params.get('origin'));
 const currentWindow = chrome.windows.getCurrent();
 const commands = chrome.commands.getAll();
 
-let focusTimer: number | undefined;
-function checkPickerFocus() {
-  if (!picker) return;
-  clearTimeout(focusTimer);
-  // 输入法和窗口切换可能短暂触发 blur。
-  focusTimer = window.setTimeout(async () => {
-    const win = await chrome.windows.getCurrent();
-    if (win.id === windowId && !win.focused) window.close();
-  }, 300);
-}
 export function closePanel() {
   if (chrome.sidePanel?.close && windowId !== undefined)
     return chrome.sidePanel.close({ windowId });
@@ -112,11 +102,32 @@ export async function readModel() {
 export type Model = Awaited<ReturnType<typeof readModel>>;
 const hidden = new Set<number>();
 const firstRead = readModel();
-const { id: windowId } = await currentWindow;
+const { id: windowId, focused } = await currentWindow;
 if (picker) {
-  window.addEventListener('blur', checkPickerFocus);
-  chrome.windows.onFocusChanged.addListener(checkPickerFocus);
-  checkPickerFocus();
+  let pending: number | undefined;
+  function cancelCheck() {
+    clearTimeout(pending);
+    pending = undefined;
+  }
+  // 输入法和系统切窗可能短暂失焦。重复事件共用首次计时，回焦也撤销在途查询。
+  function confirmBlur() {
+    if (pending !== undefined) return;
+    const timer = window.setTimeout(async () => {
+      const win = await chrome.windows.getCurrent();
+      if (pending !== timer) return;
+      pending = undefined;
+      if (win.id === windowId && !win.focused) window.close();
+    }, 50);
+    pending = timer;
+  }
+  window.addEventListener('blur', confirmBlur);
+  window.addEventListener('focus', cancelCheck);
+  chrome.windows.onFocusChanged.addListener((id) => {
+    if (id === chrome.windows.WINDOW_ID_NONE) return confirmBlur();
+    cancelCheck();
+    if (id !== windowId) window.close();
+  });
+  if (!focused) confirmBlur();
 }
 export const shortcuts = Object.fromEntries(
   (await commands).map((c) => [c.name, c.shortcut]),

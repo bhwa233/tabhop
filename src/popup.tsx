@@ -201,8 +201,7 @@ function App() {
   ].some((k) => !shortcuts[k]);
   useEffect(() => {
     document.documentElement.lang = en ? 'en' : 'zh-CN';
-    document.title = panel ? title : title + ' · TabHop';
-  }, [title, en]);
+  }, [en]);
   useEffect(() => setError(''), [currentId]);
   useEffect(() => {
     if (settings) setSearchFocused(false);

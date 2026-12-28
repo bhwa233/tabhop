@@ -1,4 +1,4 @@
-# TabHop 2.0.0
+# TabHop 2.0.1
 
 [简体中文](README.md) · English
 
@@ -52,4 +52,4 @@ pnpm install --frozen-lockfile
 pnpm test
 ```
 
-`pnpm test` builds the extension and runs the tests. Use `pnpm build` to build alone. The unpacked extension goes into `switchTab/`. The same archive is written to `dist/TabHop-2.0.0.zip` and `switchTab.zip`. The version comes from `public/manifest.json`. Generated packages stay out of Git.
+`pnpm test` builds the extension and runs the tests. Use `pnpm build` to build alone. The unpacked extension goes into `switchTab/`. The same archive is written to `dist/TabHop-2.0.1.zip` and `switchTab.zip`. The version comes from `public/manifest.json`. Generated packages stay out of Git.
