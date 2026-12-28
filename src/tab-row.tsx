@@ -18,7 +18,7 @@ import {
   Volume2,
   VolumeX,
   X,
-  LoaderCircle,
+  Hourglass,
   Unlink2,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -45,17 +45,16 @@ import {
 } from '@/components/ui/context-menu';
 
 import { cn } from '@/lib/utils';
-import { keys } from './shared';
+import { keys, previewable } from './shared';
 import {
   data,
   t,
   favicon,
   previewFor,
-  loadPreview,
+  watchPreview,
   subscribePreviews,
   host,
   picker,
-  shortcuts,
   type Item,
   type Run,
 } from './model';
@@ -170,6 +169,7 @@ export function dropSlot(key: string, run: Run) {
   };
 }
 type RowProps = {
+  shortcut?: string;
   point?: (index: number) => void;
   index: number;
   row: Item;
@@ -197,9 +197,7 @@ function Status({ row }: { row: Item }) {
             <Volume2 aria-label={t('playing')} />
           ) : null}
           {tab.discarded && <Moon aria-label={t('sleeping')} />}
-          {tab.status === 'loading' && (
-            <LoaderCircle className="animate-spin" />
-          )}
+          {tab.status === 'loading' && <Hourglass />}
         </>
       )}
     </span>
@@ -207,17 +205,34 @@ function Status({ row }: { row: Item }) {
 }
 
 export function usePreview(row?: Item) {
-  const id = data.prefs.capture && row?.key && !row.hidden ? row.id : undefined;
+  const id =
+    row &&
+    data.prefs.capture &&
+    (row.key || data.prefs.allTabs) &&
+    !row.hidden &&
+    previewable(row.tab)
+      ? row.id
+      : undefined;
   useEffect(() => {
-    if (id !== undefined) void loadPreview(id);
+    if (id !== undefined) return watchPreview(id);
   }, [id]);
   return useSyncExternalStore(subscribePreviews, () => previewFor(id));
 }
 
 export function Visual({ row }: { row: Item }) {
-  const preview = usePreview(row);
+  const ref = useRef<HTMLSpanElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => setNear(entry.isIntersecting),
+      { rootMargin: '160px' },
+    );
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, []);
+  const preview = usePreview(near ? row : undefined);
   return (
-    <span className="visual">
+    <span ref={ref} className="visual">
       {preview ? (
         <img className="thumbnail" alt="" src={preview} draggable={false} />
       ) : (
@@ -238,6 +253,7 @@ export const TabRow = memo(function TabRow({
   cursor,
   layout,
   run,
+  shortcut,
   jump: onJump,
   edit,
   unbind: onUnbind,
@@ -311,7 +327,7 @@ export const TabRow = memo(function TabRow({
           (cursor ? (
             <CornerDownLeft className="size-4 text-muted-foreground" />
           ) : (
-            shortcuts['switch' + key] && <Kbd>{shortcuts['switch' + key]}</Kbd>
+            shortcut && <Kbd>{shortcut}</Kbd>
           ))}
       </button>
       {!picker && key && (
@@ -381,17 +397,19 @@ export const TabRow = memo(function TabRow({
                 {t('saveUrlToSlot')}
               </ContextMenuItem>
             )}
-          {key && tab && data.prefs.capture && (
-            <ContextMenuItem
-              onSelect={() =>
-                void run('toggle-preview', id, {
-                  value: row.hidden ? 'show' : 'hide',
-                })
-              }
-            >
-              {row.hidden ? t('allowPreviews') : t('hidePreview')}
-            </ContextMenuItem>
-          )}
+          {previewable(tab) &&
+            data.prefs.capture &&
+            (key || data.prefs.allTabs) && (
+              <ContextMenuItem
+                onSelect={() =>
+                  void run('toggle-preview', id, {
+                    value: row.hidden ? 'show' : 'hide',
+                  })
+                }
+              >
+                {row.hidden ? t('allowPreviews') : t('hidePreview')}
+              </ContextMenuItem>
+            )}
           {key && (
             <ContextMenuItem onSelect={unbind}>
               <X />

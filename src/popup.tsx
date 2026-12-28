@@ -12,6 +12,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import {
   AppWindow,
@@ -87,7 +88,7 @@ const Settings = lazy(async () => ({
 declare global {
   interface Window {
     tabHopStartup?: AbortController;
-    tabHopDigit?: KeyboardEvent;
+    tabHopDigit?: { digit: string; shiftKey: boolean };
   }
 }
 
@@ -108,14 +109,20 @@ function watchWidth(listener: () => void) {
   return () => wideWindow.removeEventListener('change', listener);
 }
 const getData = () => data;
-function App() {
+function App({
+  initialQuery,
+  explicit,
+}: {
+  initialQuery: string;
+  explicit: boolean;
+}) {
   const model = useSyncExternalStore(subscribe, getData);
   const { prefs, slots, items, current, locale } = model;
   const [mode, setMode] = useState(
     switching && !slots.length ? 'running' : 'numbered',
   );
-  const [query, setQuery] = useState('');
-  const [cursor, setCursor] = useState(-1);
+  const [query, setQuery] = useState(initialQuery);
+  const [cursor, setCursor] = useState(initialQuery ? 0 : -1);
   const [settings, setSettings] = useState(false);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [error, setError] = useState('');
@@ -135,7 +142,7 @@ function App() {
   useEffect(() => {
     if (switching && query) document.getElementById('list')?.scrollTo(0, 0);
   }, [query]);
-  const [explicitSearch, setExplicitSearch] = useState(false);
+  const [explicitSearch, setExplicitSearch] = useState(explicit);
   const [draft, setDraft] = useState<string | null>(null);
   const composing = useRef(false);
   function commitSearch(value: string) {
@@ -201,12 +208,11 @@ function App() {
     : switching
       ? t('switchTabs')
       : 'TabHop';
-  const unbound = [
-    'assign-number',
-    'switch-number',
-    'previous-tab',
-    'open-side-panel',
-  ].some((k) => !shortcuts[k]);
+  const unbound =
+    Object.keys(shortcuts).length > 0 &&
+    ['assign-number', 'switch-number', 'previous-tab', 'open-side-panel'].some(
+      (k) => !shortcuts[k],
+    );
   useEffect(() => {
     document.documentElement.lang = locale === 'zh' ? 'zh-CN' : locale;
   }, [locale]);
@@ -260,6 +266,13 @@ function App() {
     [run],
   );
   useLayoutEffect(() => {
+    function handleDigit(digit: string, shiftKey: boolean) {
+      if (assigning) assign(digit);
+      else if (shiftKey && currentId !== undefined) void run('set' + digit);
+      else if (slots.some((row) => row.key === digit))
+        void run('switch' + digit);
+      else setError(t('unassignedNumber'));
+    }
     function handle(e: KeyboardEvent) {
       if (
         e.defaultPrevented ||
@@ -327,11 +340,7 @@ function App() {
       if (digit && !typing && !query) {
         e.preventDefault();
         if (e.repeat) return;
-        if (assigning) assign(digit);
-        else if (e.shiftKey && currentId !== undefined) void run('set' + digit);
-        else if (slots.some((row) => row.key === digit))
-          void run('switch' + digit);
-        else setError(t('unassignedNumber'));
+        handleDigit(digit, e.shiftKey);
         return;
       }
       if (switching && !focused && e.key.length === 1 && e.key !== ' ') {
@@ -379,7 +388,7 @@ function App() {
     if (window.tabHopDigit) {
       const digit = window.tabHopDigit;
       delete window.tabHopDigit;
-      handle(digit);
+      handleDigit(digit.digit, digit.shiftKey);
     }
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
@@ -822,6 +831,7 @@ function App() {
                     )}
                   <TabRow
                     row={row}
+                    shortcut={shortcuts['switch' + row.key]}
                     point={split ? setCursor : undefined}
                     cursor={cursor === i}
                     index={i}
@@ -913,4 +923,24 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+// 不能在输入法组词时替换输入节点，否则第一个候选词会丢失。
+function mount() {
+  const early = document.querySelector<HTMLInputElement>('#early-search');
+  if (early?.dataset.composing) {
+    early.addEventListener('compositionend', () => setTimeout(mount, 0), {
+      once: true,
+    });
+    return;
+  }
+  const root = createRoot(document.getElementById('root')!);
+  const app = (
+    <App
+      initialQuery={early?.value ?? ''}
+      explicit={!!early?.dataset.explicit}
+    />
+  );
+  // 读取暂存输入和移交焦点在同一事件循环内完成。
+  if (switching) flushSync(() => root.render(app));
+  else root.render(app);
+}
+mount();

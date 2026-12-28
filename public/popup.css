@@ -734,3 +734,28 @@ footer > span {
     justify-content: space-between;
   }
 }
+
+#early-search {
+  width: 100%;
+  height: 60px;
+  padding: 12px 42px;
+  font-size: 15px;
+  border-bottom: 1px solid var(--border);
+  outline: none;
+  background: transparent;
+}
+#early-search::placeholder {
+  color: var(--muted-foreground);
+}
+#early-search + svg {
+  position: absolute;
+  top: 21.5px;
+  left: 20px;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+#early-search[hidden] + svg {
+  display: none;
+}

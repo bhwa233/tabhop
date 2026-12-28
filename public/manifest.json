@@ -1,7 +1,7 @@
 {
   "name": "TabHop",
   "description": "__MSG_description__",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "manifest_version": 3,
   "minimum_chrome_version": "102",
   "icons": {
@@ -10,6 +10,7 @@
     "48": "icon48.png",
     "128": "icon.png"
   },
+  "optional_host_permissions": ["<all_urls>"],
   "permissions": [
     "notifications",
     "storage",
@@ -90,7 +91,7 @@
     "open-side-panel": {
       "description": "__MSG_open_side_panel__",
       "suggested_key": {
-        "default": "Alt+Shift+Q"
+        "default": "Alt+S"
       }
     },
     "assign-number": {

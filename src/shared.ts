@@ -24,8 +24,8 @@ export const defaults = {
   status: true,
   widePreview: true,
   capture: true,
+  allTabs: false,
   notify: false,
-  toggle: true,
   closeAfter: false,
   language: 'auto',
 };
@@ -132,4 +132,34 @@ export function pickerBounds(
         ? last.top
         : Math.round(win.top! + (win.height! - height) / 2),
   };
+}
+
+export const previewPermission = { origins: ['<all_urls>'] };
+const previewLimit = 50;
+export const previewBudget = 5 * 1024 * 1024;
+export type PreviewIndex = Record<number, { bytes: number; time: number }>;
+export async function previewIndex(): Promise<PreviewIndex> {
+  const { previewIndex } = await chrome.storage.session.get<{
+    previewIndex: PreviewIndex;
+  }>({ previewIndex: {} });
+  return previewIndex;
+}
+export function previewable(tab?: chrome.tabs.Tab) {
+  if (!tab?.url || tab.incognito || !/^https?:\/\//.test(tab.url)) return false;
+  const url = new URL(tab.url);
+  return !url.username && !url.password;
+}
+export function evictPreviews(index: PreviewIndex) {
+  const ids = Object.keys(index)
+    .map(Number)
+    .sort((a, b) => index[b].time - index[a].time);
+  let total = ids.reduce((sum, id) => sum + index[id].bytes, 0);
+  const removed: number[] = [];
+  while (ids.length && (ids.length > previewLimit || total > previewBudget)) {
+    const id = ids.pop()!;
+    total -= index[id].bytes;
+    delete index[id];
+    removed.push(id);
+  }
+  return removed;
 }

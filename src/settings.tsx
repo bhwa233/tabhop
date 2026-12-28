@@ -23,7 +23,13 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Kbd } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import type { Run } from './model';
-import { languages, defaults, type Prefs, type Messages } from './shared';
+import {
+  languages,
+  previewPermission,
+  defaults,
+  type Prefs,
+  type Messages,
+} from './shared';
 
 export function Settings({
   prefs,
@@ -43,6 +49,18 @@ export function Settings({
   const [cleared, setCleared] = useState(false);
   const update = (options: Partial<Prefs>) =>
     run('preferences', undefined, { options });
+  const [denied, setDenied] = useState(false);
+  async function changeScope(scope: string) {
+    setDenied(false);
+    if (
+      scope === 'all' &&
+      !(await chrome.permissions.request(previewPermission).catch(() => false))
+    ) {
+      setDenied(true);
+      return;
+    }
+    await update({ capture: scope !== 'off', allTabs: scope === 'all' });
+  }
   function toggle(key: keyof Prefs, label: string) {
     return (
       <Field orientation="horizontal">
@@ -183,7 +201,6 @@ export function Settings({
                 {t('behavior')}
               </FieldLegend>
               <FieldGroup className="gap-3">
-                {toggle('toggle', t('togglePanelWithShortcut'))}
                 {toggle('closeAfter', t('closePanelAfterSwitching'))}
                 {toggle('notify', t('showAssignmentNotifications'))}
                 {toggle('rememberSize', t('rememberWindowSizes'))}
@@ -260,7 +277,28 @@ export function Settings({
                 <Shield />
                 {t('privacy')}
               </FieldLegend>
-              {toggle('capture', t('automaticPreviews'))}
+              <Field>
+                <FieldLabel htmlFor="capture">
+                  {t('automaticPreviews')}
+                </FieldLabel>
+                <select
+                  id="capture"
+                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  value={
+                    !prefs.capture ? 'off' : prefs.allTabs ? 'all' : 'numbered'
+                  }
+                  onChange={(e) => void changeScope(e.target.value)}
+                >
+                  <option value="off">{t('previewOff')}</option>
+                  <option value="numbered">{t('numberedOnly')}</option>
+                  <option value="all">{t('allTabs')}</option>
+                </select>
+              </Field>
+              {denied && (
+                <p role="alert" className="text-destructive">
+                  {t('permissionDenied')}
+                </p>
+              )}
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {t('privacyHint')}
               </p>

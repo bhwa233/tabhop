@@ -90,7 +90,6 @@
   "notSet": "Not set",
   "editShortcuts": "Edit shortcuts",
   "behavior": "Behavior",
-  "togglePanelWithShortcut": "Toggle panel with shortcut",
   "closePanelAfterSwitching": "Close panel after switching",
   "showAssignmentNotifications": "Show assignment notifications",
   "rememberWindowSizes": "Remember window sizes",
@@ -106,8 +105,8 @@
   "showDomains": "Show domains",
   "showTabStatus": "Show tab status",
   "privacy": "Privacy",
-  "automaticPreviews": "Automatic previews",
-  "privacyHint": "Previews of numbered tabs stay in this session. Turning this off clears them.",
+  "automaticPreviews": "Page previews",
+  "privacyHint": "Previews last only for this session. Choosing “All tabs” requires access to all sites.",
   "clearedClearAgain": "Cleared · Clear again",
   "clearPreviews": "Clear previews",
   "resetSettings": "Reset settings",
@@ -122,5 +121,9 @@
   "switchSlot": "Switch to number {n}",
   "description": "Number tabs 1–9, switch across windows by keyboard, and find open tabs by title, URL or alias with page previews.",
   "quickSettings": "Quick settings",
-  "moreSettings": "More settings"
+  "moreSettings": "More settings",
+  "previewOff": "Off",
+  "numberedOnly": "Numbered tabs only",
+  "allTabs": "All tabs",
+  "permissionDenied": "Access to all sites was not granted. Preview scope was not expanded."
 }

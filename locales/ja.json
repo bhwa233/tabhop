@@ -90,7 +90,6 @@
   "notSet": "未設定",
   "editShortcuts": "ショートカットを編集",
   "behavior": "動作",
-  "togglePanelWithShortcut": "同じキーでパネルを閉じる",
   "closePanelAfterSwitching": "切り替え後にパネルを閉じる",
   "showAssignmentNotifications": "番号の割り当てを通知",
   "rememberWindowSizes": "ウィンドウサイズを記憶",
@@ -107,7 +106,7 @@
   "showTabStatus": "タブの状態を表示",
   "privacy": "プライバシー",
   "automaticPreviews": "自動プレビュー",
-  "privacyHint": "番号付きタブの画像はこのセッション内のみ保存され、無効にすると削除されます。",
+  "privacyHint": "通常のウェブページのプレビューはこのセッション内のみ保存されます。全タブには全サイトへのアクセス権が必要です。",
   "clearedClearAgain": "削除済み・再度削除",
   "clearPreviews": "プレビューを削除",
   "resetSettings": "設定をリセット",
@@ -122,5 +121,9 @@
   "switchSlot": "{n} 番に切り替え",
   "description": "タブに番号を付けてウィンドウ間を切り替え。タイトル、URL、別名で検索し、プレビューを確認できます。",
   "quickSettings": "クイック設定",
-  "moreSettings": "その他の設定"
+  "moreSettings": "その他の設定",
+  "previewOff": "オフ",
+  "numberedOnly": "番号付きタブのみ",
+  "allTabs": "すべてのタブ",
+  "permissionDenied": "全サイトへのアクセスが許可されず、対象は変更されませんでした。"
 }

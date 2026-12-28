@@ -90,7 +90,6 @@
   "notSet": "미지정",
   "editShortcuts": "단축키 편집",
   "behavior": "동작",
-  "togglePanelWithShortcut": "단축키로 패널 열고 닫기",
   "closePanelAfterSwitching": "전환 후 패널 닫기",
   "showAssignmentNotifications": "번호 지정 알림 표시",
   "rememberWindowSizes": "창 크기 기억",
@@ -107,7 +106,7 @@
   "showTabStatus": "탭 상태 표시",
   "privacy": "개인정보 보호",
   "automaticPreviews": "자동 미리보기",
-  "privacyHint": "번호가 지정된 탭의 미리보기는 현재 세션에만 저장되며 끄면 삭제됩니다.",
+  "privacyHint": "일반 웹페이지 미리보기는 현재 세션에만 저장됩니다. 모든 탭은 모든 사이트 접근 권한이 필요합니다.",
   "clearedClearAgain": "삭제됨 · 다시 삭제",
   "clearPreviews": "미리보기 삭제",
   "resetSettings": "설정 초기화",
@@ -122,5 +121,9 @@
   "switchSlot": "{n}번으로 전환",
   "description": "탭에 번호를 지정하고 창 사이를 전환하세요. 제목, URL, 별칭으로 탭을 검색하고 미리보기를 확인하세요.",
   "quickSettings": "빠른 설정",
-  "moreSettings": "추가 설정"
+  "moreSettings": "추가 설정",
+  "previewOff": "끄기",
+  "numberedOnly": "번호가 있는 탭만",
+  "allTabs": "모든 탭",
+  "permissionDenied": "모든 사이트 접근 권한이 없어 범위가 확대되지 않았습니다."
 }

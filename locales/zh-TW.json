@@ -90,7 +90,6 @@
   "notSet": "未綁定",
   "editShortcuts": "自定義快捷鍵",
   "behavior": "行為設定",
-  "togglePanelWithShortcut": "再次按快捷鍵收起側邊欄",
   "closePanelAfterSwitching": "切換後收起側邊欄",
   "showAssignmentNotifications": "編號成功通知",
   "rememberWindowSizes": "記住小窗大小",
@@ -107,7 +106,7 @@
   "showTabStatus": "顯示分頁狀態",
   "privacy": "隱私",
   "automaticPreviews": "自動擷取畫面",
-  "privacyHint": "只在瀏覽器工作階段內快取已編號頁面的縮圖。關閉後清空快取。",
+  "privacyHint": "只在此工作階段快取一般網頁的預覽。所有分頁模式需要所有網站的存取權。",
   "clearedClearAgain": "已清除，再次清除",
   "clearPreviews": "清除縮圖快取",
   "resetSettings": "恢復預設設定",
@@ -122,5 +121,9 @@
   "switchSlot": "切換到 {n} 號分頁",
   "description": "給常用分頁編號，按數字跨視窗切換。用標題、網址、別名或拼音查詢已開啟的頁面，在側邊欄檢視縮圖。",
   "quickSettings": "快速設定",
-  "moreSettings": "更多設定"
+  "moreSettings": "更多設定",
+  "previewOff": "關閉",
+  "numberedOnly": "僅已編號分頁",
+  "allTabs": "所有分頁",
+  "permissionDenied": "未取得所有網站的存取權，截圖範圍未擴大。"
 }

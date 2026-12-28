@@ -2,15 +2,26 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script src="js/early.js"></script>
+    <style>
+      html { background: var(--background, #fff); color-scheme: light; }
+      html.dark { background: var(--background, #101012); color-scheme: dark; }
+    </style>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="icon32.png" />
     <title>TabHop</title>
-    <script defer src="js/early.js"></script>
     <script type="module" src="js/model.js"></script>
     <link rel="stylesheet" href="popup.css" />
     <script type="module" src="js/popup.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <input hidden id="early-search" autocomplete="off" spellcheck="false" />
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="8" />
+        <path d="m17 17 4 4" />
+      </svg>
+    </div>
   </body>
 </html>

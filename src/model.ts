@@ -20,7 +20,21 @@ export const assigning = picker && params.get('mode') === 'assign';
 export const switching = picker && !assigning;
 const source = Number(params.get('origin'));
 const currentWindow = chrome.windows.getCurrent();
-const commands = chrome.commands.getAll();
+// 与标签查询并行预读小窗语言包。实际偏好仍以存储中的最新值为准。
+const localeHint = params.get('locale');
+if (picker && localeHint) {
+  void loadMessages(resolveLocale(localeHint)).then((messages) => {
+    const input = document.getElementById('early-search');
+    if (input instanceof HTMLInputElement) {
+      input.placeholder = messages.searchTabsUrlsOrAliases;
+      input.setAttribute('aria-label', messages.searchTabs);
+    }
+  });
+}
+export let shortcuts: Record<string, string | undefined> = {};
+const commands = chrome.commands.getAll().then((list) => {
+  shortcuts = Object.fromEntries(list.map((c) => [c.name, c.shortcut]));
+});
 
 export function closePanel() {
   if (chrome.sidePanel?.close && windowId !== undefined)
@@ -139,11 +153,14 @@ if (picker) {
   });
   if (!focused) confirmBlur();
 }
-export const shortcuts = Object.fromEntries(
-  (await commands).map((c) => [c.name, c.shortcut]),
-);
 export let data = await firstRead;
 const listeners = new Set<() => void>();
+if (!Object.keys(shortcuts).length) {
+  void commands.then(() => {
+    data = { ...data };
+    listeners.forEach((fn) => fn());
+  });
+}
 export function subscribe(fn: () => void) {
   listeners.add(fn);
   return () => {
@@ -162,16 +179,25 @@ export function subscribePreviews(fn: () => void) {
 export function previewFor(id?: number) {
   return id === undefined ? undefined : images.get(id);
 }
-export async function loadPreview(id: number) {
+const users = new Map<number, number>();
+export function watchPreview(id: number) {
+  users.set(id, (users.get(id) ?? 0) + 1);
+  void loadPreview(id);
+  return () => {
+    const count = users.get(id)! - 1;
+    if (count) users.set(id, count);
+    else {
+      users.delete(id);
+      images.delete(id);
+    }
+  };
+}
+async function loadPreview(id: number) {
   if (images.has(id)) return;
   images.set(id, null);
   const key = 'preview:' + id;
   const result = await chrome.storage.session.get<Record<string, string>>(key);
-  if (
-    images.get(id) === null &&
-    data.prefs.capture &&
-    data.slots.some((r) => r.id === id)
-  ) {
+  if (images.get(id) === null && data.prefs.capture && users.has(id)) {
     images.set(id, result[key] || '');
     previewListeners.forEach((fn) => fn());
   }
@@ -189,10 +215,6 @@ async function update() {
   reading = true;
   try {
     data = await readModel();
-    for (const id of images.keys()) {
-      if (!data.prefs.capture || !data.slots.some((row) => row.id === id))
-        images.delete(id);
-    }
     listeners.forEach((fn) => fn());
   } finally {
     reading = false;
@@ -203,7 +225,7 @@ if (panel) {
   function connect() {
     const port = chrome.runtime.connect({ name: 'panel:' + windowId });
     port.onMessage.addListener((action) => {
-      if (action === 'toggle' && data.prefs.toggle) void closePanel();
+      if (action === 'toggle') void closePanel();
     });
     port.onDisconnect.addListener(() => {
       if (chrome.runtime.id) connect();
@@ -211,7 +233,7 @@ if (panel) {
   }
   connect();
 }
-const flags = data.slots.flatMap((row) =>
+const flags = data.items.flatMap((row) =>
   row.id === undefined ? [] : ['hidden:' + row.id],
 );
 if (flags.length)
@@ -279,7 +301,12 @@ chrome.tabs.onCreated.addListener(refresh);
 chrome.tabs.onRemoved.addListener(refresh);
 chrome.tabs.onAttached.addListener(refresh);
 chrome.tabs.onMoved.addListener(refresh);
-if (picker && data.current?.key)
+if (
+  picker &&
+  data.current &&
+  data.prefs.capture &&
+  (data.current.key || data.prefs.allTabs)
+)
   void chrome.runtime.sendMessage({
     command: 'preview',
     tabId: data.current.id,

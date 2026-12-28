@@ -1,5 +1,10 @@
 import {
   initial,
+  type PreviewIndex,
+  previewable,
+  previewIndex,
+  evictPreviews,
+  previewPermission,
   pickerBounds,
   type Bounds,
   defaults,
@@ -44,6 +49,7 @@ function serial(run: (s: State) => Promise<void>) {
 }
 
 // 截图独立于命令队列。任务标识也用于作废正在编码的旧图。
+let captureQueue = Promise.resolve();
 const previews = new Map<number, ReturnType<typeof setTimeout>>();
 function cancelPreview(id: number) {
   clearTimeout(previews.get(id));
@@ -59,7 +65,10 @@ function schedulePreview(
   cancelPreview(id);
   const task = setTimeout(() => {
     const valid = () => previews.get(id) === task;
-    void snapshot(id, onlyMissing, valid, retry)
+    captureQueue = captureQueue
+      .then(() =>
+        valid() ? snapshot(id, onlyMissing, valid, retry) : undefined,
+      )
       .catch((error) => console.debug(error))
       .finally(() => {
         if (valid()) previews.delete(id);
@@ -76,13 +85,24 @@ async function snapshot(
 ) {
   const key = 'preview:' + tabId;
   const hidden = 'hidden:' + tabId;
-  const cached = await chrome.storage.session.get(
-    onlyMissing ? [key, hidden] : [hidden],
-  );
-  if (cached[hidden] || (onlyMissing && cached[key])) return;
+  const { previewIndex: index, [hidden]: isHidden } =
+    await chrome.storage.session.get({ previewIndex: {}, [hidden]: false });
+  const previous = (index as PreviewIndex)[tabId];
+  if (
+    isHidden ||
+    (previous && (onlyMissing || Date.now() - previous.time < 30000))
+  )
+    return;
   try {
     const tab = await chrome.tabs.get(tabId);
-    if (!valid() || !tab.active || tab.status !== 'complete') return;
+    if (
+      !valid() ||
+      !previewable(tab) ||
+      !tab.active ||
+      tab.discarded ||
+      tab.status !== 'complete'
+    )
+      return;
     const data = await chrome.tabs.captureVisibleTab(tab.windowId, {
       format: 'jpeg',
     });
@@ -107,14 +127,30 @@ async function snapshot(
       .getContext('2d')!
       .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
-    const blob = await canvas.convertToBlob({ type: 'image/webp' });
+    const blob = await canvas.convertToBlob({
+      type: 'image/webp',
+      quality: 0.65,
+    });
     const image = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result as string);
       reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(blob);
     });
-    if (valid()) await chrome.storage.session.set({ [key]: image });
+    if (!valid()) return;
+    // 仅最终索引更新串行化，截图和编码不会阻塞快捷键。
+    await serial(async (s) => {
+      if (!valid() || !canPreview(s, tabId)) return;
+      const current = await previewIndex();
+      current[tabId] = { bytes: image.length, time: Date.now() };
+      const removed = evictPreviews(current);
+      if (!current[tabId]) return;
+      if (removed.length)
+        await chrome.storage.session.remove(
+          removed.map((id) => 'preview:' + id),
+        );
+      await chrome.storage.session.set({ [key]: image, previewIndex: current });
+    });
   } catch (error) {
     // 限流时只补试一次，不阻塞切换。重新检查任务、权限和活动页，避免串图。
     if (
@@ -172,10 +208,7 @@ async function commit(s: State, before: Bindings, save = false) {
     if (id === undefined) continue;
     const key = numberOf(s.bindings, id);
     if (numberOf(before, id) === key) continue;
-    if (!key) {
-      cancelPreview(id);
-      await chrome.storage.session.remove(['preview:' + id, 'hidden:' + id]);
-    }
+    if (!key && !s.prefs.allTabs) await dropPreview(id, true);
     await badge(id, key ?? '');
   }
 }
@@ -187,13 +220,48 @@ function swap<T>(table: Record<string, T>, a: string, b: string) {
   if (left === undefined) delete table[b];
   else table[b] = left;
 }
+function canPreview(s: State, id: number) {
+  return s.prefs.capture && (s.prefs.allTabs || !!numberOf(s.bindings, id));
+}
+
+// 仅在命令队列中调用，防止清除后旧图写回。
+async function dropPreview(id: number, forget = false) {
+  cancelPreview(id);
+  const index = await previewIndex();
+  await chrome.storage.session.remove(
+    forget ? ['preview:' + id, 'hidden:' + id] : 'preview:' + id,
+  );
+  if (index[id]) {
+    delete index[id];
+    await chrome.storage.session.set({ previewIndex: index });
+  }
+}
+
 async function clearPreviews() {
   for (const id of previews.keys()) cancelPreview(id);
-  const names = Object.keys(await chrome.storage.session.get(null)).filter(
-    (k) => k.startsWith('preview:'),
-  );
-  if (names.length) await chrome.storage.session.remove(names);
+  const session = chrome.storage.session;
+  const keys = session.getKeys
+    ? await session.getKeys()
+    : Object.keys(await session.get(null));
+  const images = keys.filter((key) => key.startsWith('preview:'));
+  if (images.length) await session.remove(images);
+  await chrome.storage.session.set({ previewIndex: {} });
 }
+
+async function disableAllTabs(s: State) {
+  await chrome.storage.local.set({ prefs: { ...s.prefs, allTabs: false } });
+  await clearPreviews();
+}
+
+chrome.permissions.onRemoved.addListener(() =>
+  serial(async (s) => {
+    if (
+      s.prefs.allTabs &&
+      !(await chrome.permissions.contains(previewPermission))
+    )
+      await disableAllTabs(s);
+  }),
+);
 
 // 只在网址完全相同时恢复。浏览器启动时不主动开页，按编号访问时才按需创建。
 async function restore(s: State, tabs: chrome.tabs.Tab[]) {
@@ -265,10 +333,33 @@ function perform({
     const { bindings, saved, aliases, prefs } = s;
     const messages = () => loadMessages(resolveLocale(prefs.language));
     if (command === 'preferences' && options) {
-      const next = { ...prefs, ...options };
+      const next = preferences({ ...prefs, ...options });
+      if (!next.capture) next.allTabs = false;
+      if (
+        next.allTabs &&
+        !(await chrome.permissions.contains(previewPermission))
+      ) {
+        throw Error((await messages()).permissionDenied);
+      }
       await chrome.storage.local.set({ prefs: next });
       if (next.language !== prefs.language) await syncMenus(next.language);
-      if (!next.capture) await clearPreviews();
+      if (prefs.capture !== next.capture || prefs.allTabs !== next.allTabs) {
+        if (!next.capture || prefs.allTabs) await clearPreviews();
+        if (prefs.allTabs && !next.allTabs)
+          await chrome.permissions.remove(previewPermission);
+        if (next.capture) {
+          const [active] = await chrome.tabs.query({
+            active: true,
+            lastFocusedWindow: true,
+          });
+          if (
+            active?.active &&
+            active.id &&
+            (next.allTabs || numberOf(bindings, active.id))
+          )
+            schedulePreview(active.id, false, 1000);
+        }
+      }
       return;
     }
     if (command === 'purge') return clearPreviews();
@@ -313,20 +404,19 @@ function perform({
     }
     if (id === undefined) return;
     const old = numberOf(bindings, id);
-    if (command === 'toggle-preview' && old) {
+    if (command === 'toggle-preview') {
       const key = 'hidden:' + id;
       if (value === 'hide') {
-        cancelPreview(id);
         await chrome.storage.session.set({ [key]: true });
-        await chrome.storage.session.remove('preview:' + id);
+        await dropPreview(id);
       } else {
         await chrome.storage.session.remove(key);
-        if (prefs.capture) schedulePreview(id);
+        if (canPreview(s, id)) schedulePreview(id);
       }
       return;
     }
     if (command === 'preview') {
-      if (old && prefs.capture) schedulePreview(id, true);
+      if (canPreview(s, id)) schedulePreview(id, true, old ? 0 : 1000);
       return;
     }
     if (command === 'alias') {
@@ -376,9 +466,8 @@ function perform({
 
 async function forgetClosed(s: State, id: number, replacement?: number) {
   const key = numberOf(s.bindings, id);
+  await dropPreview(id, true);
   if (key) {
-    cancelPreview(id);
-    await chrome.storage.session.remove(['preview:' + id, 'hidden:' + id]);
     if (replacement === undefined) delete s.bindings[key];
     else {
       s.bindings[key] = replacement;
@@ -409,8 +498,7 @@ async function record(s: State, tab: chrome.tabs.Tab) {
     s.recent = [id, ...s.recent.filter((t) => t !== id)];
     await chrome.storage.session.set({ recent: s.recent });
   }
-  if (s.prefs.capture && numberOf(s.bindings, id))
-    schedulePreview(id, false, 1000);
+  if (canPreview(s, id)) schedulePreview(id, false, 1000);
 }
 
 // 记录创建顺序，激活、导航和跨窗口移动不改变顺序。
@@ -448,9 +536,8 @@ chrome.tabs.onUpdated.addListener((id, change, tab) => {
   return serial(async (s) => {
     let key = numberOf(s.bindings, id);
     if (change.url) {
+      if (key || s.prefs.allTabs) await dropPreview(id);
       if (key) {
-        cancelPreview(id);
-        await chrome.storage.session.remove('preview:' + id);
         if (s.saved[key] && s.saved[key].url !== change.url) {
           const before = { ...s.bindings };
           delete s.bindings[key];
@@ -461,15 +548,25 @@ chrome.tabs.onUpdated.addListener((id, change, tab) => {
       if (tab) await restore(s, [tab]);
       key = numberOf(s.bindings, id);
     }
-    if (!key) return;
-    if (change.status === 'loading') await badge(id, key);
-    if (change.status === 'complete' && s.prefs.capture)
+    if (key && change.status === 'loading') await badge(id, key);
+    if (
+      canPreview(s, id) &&
+      (change.status === 'complete' ||
+        (change.url && tab?.status === 'complete'))
+    )
       schedulePreview(id, false, 1000);
   });
 });
 
 async function initialize() {
   return serial(async (s) => {
+    if (
+      s.prefs.allTabs &&
+      !(await chrome.permissions.contains(previewPermission))
+    ) {
+      await disableAllTabs(s);
+      s.prefs.allTabs = false;
+    }
     await syncMenus(s.prefs.language);
     const tabs = (await chrome.tabs.query({})).filter(usable);
     await restore(s, tabs);
@@ -509,6 +606,8 @@ async function picker(tab: chrome.tabs.Tab, mode: string) {
     chrome.storage.local.get(['prefs', key]),
   ]);
   const prefs = { ...defaults, ...(local.prefs as Partial<Prefs>) };
+  url.searchParams.set('theme', prefs.theme);
+  url.searchParams.set('locale', resolveLocale(prefs.language));
   const bounds = pickerBounds(mode, win, (local[key] as Bounds) || {}, prefs);
   const create = (size: Bounds) =>
     chrome.windows.create({
@@ -524,28 +623,25 @@ async function picker(tab: chrome.tabs.Tab, mode: string) {
   });
 }
 
-async function openPanel(tab: chrome.tabs.Tab) {
+async function togglePanel(tab: chrome.tabs.Tab) {
+  const port = panels.get(tab.windowId);
+  if (port) {
+    port.postMessage('toggle');
+    return;
+  }
   if (chrome.sidePanel?.open) {
     await chrome.sidePanel.open({ windowId: tab.windowId });
     await perform({ command: 'preview', tabId: tab.id });
   }
 }
 
-chrome.action.onClicked.addListener(openPanel);
+chrome.action.onClicked.addListener(togglePanel);
 chrome.commands.onCommand.addListener(async (command, tab) => {
   if (!tab) {
     if (/^switch[1-9]$/.test(command)) return perform({ command });
     return;
   }
-  if (command === 'open-side-panel') {
-    const windowId = tab.windowId;
-    const port = panels.get(windowId);
-    if (port) {
-      port.postMessage('toggle');
-      return;
-    }
-    return openPanel(tab);
-  }
+  if (command === 'open-side-panel') return togglePanel(tab);
   if (!usable(tab)) return;
   if (command === 'assign-number' || command === 'switch-number') {
     await picker(tab, command === 'assign-number' ? 'assign' : 'switch');

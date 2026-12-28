@@ -90,7 +90,6 @@
   "notSet": "Nicht belegt",
   "editShortcuts": "Tastenkürzel bearbeiten",
   "behavior": "Verhalten",
-  "togglePanelWithShortcut": "Leiste mit demselben Kürzel schließen",
   "closePanelAfterSwitching": "Leiste nach dem Wechsel schließen",
   "showAssignmentNotifications": "Zuweisung bestätigen",
   "rememberWindowSizes": "Fenstergröße merken",
@@ -107,7 +106,7 @@
   "showTabStatus": "Tab-Status anzeigen",
   "privacy": "Datenschutz",
   "automaticPreviews": "Automatische Vorschau",
-  "privacyHint": "Vorschaubilder nummerierter Tabs bleiben nur für diese Sitzung gespeichert. Deaktivieren löscht sie.",
+  "privacyHint": "Vorschauen normaler Webseiten gelten nur für diese Sitzung. Alle Tabs erfordern Zugriff auf alle Websites.",
   "clearedClearAgain": "Gelöscht · Erneut löschen",
   "clearPreviews": "Vorschaubilder löschen",
   "resetSettings": "Zurücksetzen",
@@ -122,5 +121,9 @@
   "switchSlot": "Zu Nummer {n} wechseln",
   "description": "Tabs nummerieren, per Tastatur zwischen Fenstern wechseln und Tabs nach Titel, URL oder Alias mit Vorschau suchen.",
   "quickSettings": "Schnelleinstellungen",
-  "moreSettings": "Weitere Einstellungen"
+  "moreSettings": "Weitere Einstellungen",
+  "previewOff": "Aus",
+  "numberedOnly": "Nur nummerierte Tabs",
+  "allTabs": "Alle Tabs",
+  "permissionDenied": "Zugriff auf alle Websites nicht erteilt. Keine Erweiterung der Vorschau."
 }

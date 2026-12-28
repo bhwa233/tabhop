@@ -90,7 +90,6 @@
   "notSet": "Non défini",
   "editShortcuts": "Modifier les raccourcis",
   "behavior": "Comportement",
-  "togglePanelWithShortcut": "Fermer le panneau avec le même raccourci",
   "closePanelAfterSwitching": "Fermer le panneau après le changement",
   "showAssignmentNotifications": "Notifier lors de l’attribution",
   "rememberWindowSizes": "Mémoriser la taille des fenêtres",
@@ -107,7 +106,7 @@
   "showTabStatus": "Afficher l’état des onglets",
   "privacy": "Confidentialité",
   "automaticPreviews": "Aperçus automatiques",
-  "privacyHint": "Les aperçus des onglets numérotés sont limités à cette session. Désactiver cette option les efface.",
+  "privacyHint": "Les aperçus des pages ordinaires restent dans cette session. Tous les onglets nécessite l’accès à tous les sites.",
   "clearedClearAgain": "Effacés · Effacer à nouveau",
   "clearPreviews": "Effacer les aperçus",
   "resetSettings": "Réinitialiser",
@@ -122,5 +121,9 @@
   "switchSlot": "Passer au numéro {n}",
   "description": "Numérotez les onglets, changez de fenêtre au clavier et recherchez par titre, URL ou alias avec aperçu.",
   "quickSettings": "Réglages rapides",
-  "moreSettings": "Plus de paramètres"
+  "moreSettings": "Plus de paramètres",
+  "previewOff": "Désactivé",
+  "numberedOnly": "Onglets numérotés uniquement",
+  "allTabs": "Tous les onglets",
+  "permissionDenied": "Accès à tous les sites refusé. Portée inchangée."
 }

@@ -25,6 +25,7 @@ function event<Args extends unknown[]>() {
 }
 
 async function setup(supportsTab = false) {
+  mock.method(console, 'debug', () => {});
   mock.method(
     globalThis,
     'fetch',
@@ -76,7 +77,19 @@ async function setup(supportsTab = false) {
   ]);
   const focused: number[] = [];
   let bindings: Record<string, number> = {};
+  const permissions = {
+    granted: false,
+    onRemoved: event<[]>(),
+    async contains() {
+      return permissions.granted;
+    },
+    async remove() {
+      permissions.granted = false;
+      return true;
+    },
+  };
   const chrome = {
+    permissions,
     commands: { onCommand },
     i18n: { getUILanguage: () => 'zh-CN' },
     sidePanel: {
@@ -182,6 +195,7 @@ async function setup(supportsTab = false) {
   Object.assign(globalThis, { chrome });
   await import(`../../switchTab/js/background.js?test=${crypto.randomUUID()}`);
   return {
+    permissions,
     windowApi: chrome.windows,
     command: onCommand.fire,
     action: onAction.fire,
@@ -519,10 +533,11 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
     assert.equal(Buffer.from(files[icon]).readUInt32BE(16), size);
   }
   assert.equal(manifest.host_permissions, undefined);
+  assert.deepEqual(manifest.optional_host_permissions, ['<all_urls>']);
   assert.equal(manifest.content_scripts, undefined);
   assert.equal(
     manifest.commands['open-side-panel'].suggested_key.default,
-    'Alt+Shift+Q',
+    'Alt+S',
   );
   assert.equal(
     Object.values<{ suggested_key?: unknown }>(manifest.commands).filter(
@@ -530,7 +545,7 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
     ).length,
     4,
   );
-  assert.equal(manifest.version, '2.1.1');
+  assert.equal(manifest.version, '2.1.2');
   const messages = nativeLocales.map((locale) =>
     JSON.parse(
       Buffer.from(files['_locales/' + locale + '/messages.json']).toString(),
@@ -583,8 +598,8 @@ test('独立返回命令不改变数字键行为，关闭的页签从历史移�
   await command('previous-tab', { id: 22 });
   assert.deepEqual(focused, [2, 1]);
 });
-test('已有侧边栏时只切换同一窗口的侧边栏', async () => {
-  const { connect, command, panels } = await setup();
+test('快捷键和工具栏按钮只切换当前窗口的侧边栏', async () => {
+  const { connect, command, action, panels } = await setup();
   const actions: string[] = [];
   connect({
     name: 'panel:1',
@@ -594,8 +609,10 @@ test('已有侧边栏时只切换同一窗口的侧边栏', async () => {
   });
   await command('open-side-panel', { id: 11, windowId: 1 });
   await command('open-side-panel', { id: 22, windowId: 2 });
-  assert.deepEqual(actions, ['toggle']);
-  assert.deepEqual(panels, [2]);
+  await action({ id: 11, windowId: 1 });
+  await action({ id: 22, windowId: 2 });
+  assert.deepEqual(actions, ['toggle', 'toggle']);
+  assert.deepEqual(panels, [2, 2]);
 });
 test('移除自动编号命令和菜单，手动设置仍可用', async () => {
   const { send, bindings, install, entries } = await setup();
@@ -789,6 +806,30 @@ test('默认列表，升级优先保留设置页视图和关闭预览的意愿�
   assert.deepEqual(Object.keys(prefs), Object.keys(defaults));
   assert.equal(preferences({ layout: 'unknown' }).layout, 'list');
 });
+test('两种小窗在创建时传入首屏主题与语言', async () => {
+  const { command, local, windowApi } = await setup();
+  const urls: URL[] = [];
+  Object.assign(chrome.runtime, {
+    getURL: (path: string) => 'chrome-extension://test/' + path,
+  });
+  Object.assign(windowApi, {
+    get: async () => ({ width: 1280, height: 900, left: 0, top: 0 }),
+    create: async ({ url }: { url: string }) => {
+      urls.push(new URL(url));
+    },
+  });
+  for (const theme of ['dark', 'light', 'auto']) {
+    local.prefs = { theme, language: 'zh-TW' };
+    for (const mode of ['switch', 'assign']) {
+      await command(mode + '-number', { id: 11, windowId: 1 });
+      const params = urls.pop()!.searchParams;
+      assert.equal(params.get('theme'), theme);
+      assert.equal(params.get('locale'), 'zh-TW');
+      assert.equal(params.get('mode'), mode);
+    }
+  }
+});
+
 test('窗口位置超出屏幕时，重试由浏览器决定位置', async () => {
   const { command, windowApi } = await setup();
   Object.assign(chrome.runtime, {
@@ -813,4 +854,94 @@ test('窗口位置超出屏幕时，重试由浏览器决定位置', async () =>
   assert.equal(attempts[1].width, 480);
   assert.equal(attempts[1].height, 570);
   assert.ok(!('left' in attempts[1]) && !('top' in attempts[1]));
+});
+
+import {
+  evictPreviews,
+  previewBudget,
+  previewable,
+  type PreviewIndex,
+} from '../src/shared.js';
+
+test('所有标签需授权，授权后自动截图，撤销后退回仅编号并清除', async () => {
+  const { send, permissions, activated, captures, previews, local } =
+    await setup();
+  const request = { command: 'preferences', options: { allTabs: true } };
+  assert.ok((await send(request)).error);
+  permissions.granted = true;
+  await send(request);
+  await activated({ tabId: 22 });
+  await advance(1000);
+  assert.deepEqual(captures, [2]);
+  previews['preview:22'] = 'cache';
+  permissions.granted = false;
+  await permissions.onRemoved.fire();
+  assert.equal((local.prefs as typeof defaults).allTabs, false);
+  assert.deepEqual(previews, {});
+  await activated({ tabId: 11 });
+  await advance(1000);
+  assert.deepEqual(captures, [2]);
+});
+test('隐藏单页不影响同网站其他标签，导航和关闭清理缓存', async () => {
+  const {
+    send,
+    permissions,
+    activated,
+    captures,
+    previews,
+    urls,
+    removed,
+    updated,
+  } = await setup();
+  permissions.granted = true;
+  await send({ command: 'preferences', options: { allTabs: true } });
+  urls.set(22, 'https://one.test/second');
+  previews['preview:11'] = 'a';
+  previews['preview:22'] = 'b';
+  await send({ command: 'toggle-preview', tabId: 11, value: 'hide' });
+  assert.deepEqual({ ...previews }, { 'preview:22': 'b' });
+  await activated({ tabId: 11 });
+  await activated({ tabId: 22 });
+  await advance(1000);
+  assert.deepEqual(captures, [2]);
+  await send({ command: 'toggle-preview', tabId: 11, value: 'show' });
+  await advance();
+  assert.deepEqual(captures, [2, 1]);
+  previews['preview:11'] = 'a';
+  await updated(11, { url: 'https://two.test/' });
+  await removed(22);
+  assert.deepEqual(previews, {});
+});
+test('按截图时间清理过期缓存，限制数量和容量，跳过敏感页面', () => {
+  const index: PreviewIndex = {};
+  for (let id = 1; id <= 51; id++) index[id] = { bytes: 1, time: id };
+  assert.deepEqual(evictPreviews(index), [1]);
+  index[51].bytes = previewBudget - 2;
+  evictPreviews(index);
+  assert.deepEqual(Object.keys(index), ['49', '50', '51']);
+  for (const url of [
+    'file:///a',
+    'https://a:b@example.org',
+    'chrome://settings',
+    'about:blank',
+  ])
+    assert.equal(previewable({ url } as chrome.tabs.Tab), false);
+  assert.equal(
+    previewable({
+      url: 'https://example.org',
+      incognito: true,
+    } as chrome.tabs.Tab),
+    false,
+  );
+});
+test('30 秒内复用缩略图，切回仅编号释放权限', async () => {
+  const { send, permissions, activated, captures, session } = await setup();
+  permissions.granted = true;
+  await send({ command: 'preferences', options: { allTabs: true } });
+  session.previewIndex = { 11: { time: Date.now(), bytes: 50 } };
+  await activated({ tabId: 11 });
+  await advance(1000);
+  assert.deepEqual(captures, []);
+  await send({ command: 'preferences', options: { allTabs: false } });
+  assert.equal(permissions.granted, false);
 });

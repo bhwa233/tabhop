@@ -90,7 +90,6 @@
   "notSet": "Sin asignar",
   "editShortcuts": "Editar atajos",
   "behavior": "Comportamiento",
-  "togglePanelWithShortcut": "Cerrar el panel con el mismo atajo",
   "closePanelAfterSwitching": "Cerrar el panel al cambiar",
   "showAssignmentNotifications": "Notificar al asignar números",
   "rememberWindowSizes": "Recordar tamaño de las ventanas",
@@ -107,7 +106,7 @@
   "showTabStatus": "Mostrar estado de pestañas",
   "privacy": "Privacidad",
   "automaticPreviews": "Vistas previas automáticas",
-  "privacyHint": "Las vistas previas de pestañas numeradas solo se guardan durante esta sesión. Al desactivar la opción se borran.",
+  "privacyHint": "Las vistas previas de páginas normales duran esta sesión. Todas las pestañas requiere acceso a todos los sitios.",
   "clearedClearAgain": "Borradas · Borrar de nuevo",
   "clearPreviews": "Borrar vistas previas",
   "resetSettings": "Restablecer ajustes",
@@ -122,5 +121,9 @@
   "switchSlot": "Ir al número {n}",
   "description": "Numera pestañas, cambia de ventana con el teclado y busca por título, URL o alias con vistas previas.",
   "quickSettings": "Ajustes rápidos",
-  "moreSettings": "Más ajustes"
+  "moreSettings": "Más ajustes",
+  "previewOff": "Desactivado",
+  "numberedOnly": "Solo pestañas numeradas",
+  "allTabs": "Todas las pestañas",
+  "permissionDenied": "Sin acceso a todos los sitios. No se amplió el alcance."
 }

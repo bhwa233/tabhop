@@ -90,7 +90,6 @@
   "notSet": "Não definido",
   "editShortcuts": "Editar atalhos",
   "behavior": "Comportamento",
-  "togglePanelWithShortcut": "Fechar painel com o mesmo atalho",
   "closePanelAfterSwitching": "Fechar painel ao trocar de guia",
   "showAssignmentNotifications": "Notificar ao atribuir números",
   "rememberWindowSizes": "Lembrar tamanho das janelas",
@@ -107,7 +106,7 @@
   "showTabStatus": "Mostrar estado das guias",
   "privacy": "Privacidade",
   "automaticPreviews": "Prévias automáticas",
-  "privacyHint": "As prévias das guias numeradas ficam salvas só nesta sessão. Desativar a opção apaga as prévias.",
+  "privacyHint": "As prévias de páginas comuns duram esta sessão. Todas as guias requer acesso a todos os sites.",
   "clearedClearAgain": "Removidas · Limpar de novo",
   "clearPreviews": "Limpar prévias",
   "resetSettings": "Redefinir ajustes",
@@ -122,5 +121,9 @@
   "switchSlot": "Ir para o número {n}",
   "description": "Numere guias, alterne entre janelas pelo teclado e pesquise por título, URL ou apelido com prévias.",
   "quickSettings": "Configurações rápidas",
-  "moreSettings": "Mais configurações"
+  "moreSettings": "Mais configurações",
+  "previewOff": "Desativado",
+  "numberedOnly": "Só guias numeradas",
+  "allTabs": "Todas as guias",
+  "permissionDenied": "Acesso a todos os sites negado. Escopo inalterado."
 }

@@ -90,7 +90,6 @@
   "notSet": "未绑定",
   "editShortcuts": "自定义快捷键",
   "behavior": "行为设置",
-  "togglePanelWithShortcut": "再次按快捷键收起侧边栏",
   "closePanelAfterSwitching": "切换后收起侧边栏",
   "showAssignmentNotifications": "编号成功通知",
   "rememberWindowSizes": "记住小窗大小",
@@ -106,10 +105,10 @@
   "showDomains": "显示网站域名",
   "showTabStatus": "显示标签页状态",
   "privacy": "隐私",
-  "automaticPreviews": "自动截图",
-  "privacyHint": "只在浏览器会话内缓存已编号页面的缩略图。关闭后清空缓存。",
-  "clearedClearAgain": "已清除，再次清除",
-  "clearPreviews": "清除缩略图缓存",
+  "automaticPreviews": "网页预览",
+  "privacyHint": "预览仅保存在本次会话中。选择「所有标签页」需允许访问所有网站。",
+  "clearedClearAgain": "已清除 · 再次清除",
+  "clearPreviews": "清除缓存",
   "resetSettings": "恢复默认设置",
   "localFile": "本地文件",
   "untitled": "无标题",
@@ -122,5 +121,9 @@
   "switchSlot": "切换到 {n} 号标签页",
   "description": "给常用标签页编号，按数字跨窗口切换。用标题、网址、别名或拼音查找已打开的页面，在侧边栏查看缩略图。",
   "quickSettings": "快捷设置",
-  "moreSettings": "更多设置"
+  "moreSettings": "更多设置",
+  "previewOff": "关闭",
+  "numberedOnly": "仅已编号",
+  "allTabs": "所有标签页",
+  "permissionDenied": "未获得所有网站权限，截图范围未扩大。"
 }
