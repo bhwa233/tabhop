@@ -558,6 +558,10 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 chrome.runtime.onMessage.addListener((input: Input, sender, respond) => {
   const path = sender.url?.split('?')[0];
   if (
+    !(
+      path === chrome.runtime.getURL('options.html') &&
+      ['preferences', 'purge'].includes(input.command)
+    ) &&
     !['sidepanel', 'picker'].some(
       (name) => path === chrome.runtime.getURL(name + '.html'),
     )

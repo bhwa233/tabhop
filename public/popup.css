@@ -707,3 +707,30 @@ footer > span {
   color: var(--primary-foreground);
   border-color: var(--primary);
 }
+
+.options-page {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.options-page .bar {
+  padding: 22px 0;
+}
+.options-page .bar h1 {
+  font-size: 19px;
+  white-space: normal;
+}
+.options-page > div {
+  padding: 24px 0;
+  gap: 24px;
+}
+.options-page [data-slot='toggle-group'],
+.options-page select {
+  max-width: 360px;
+}
+@media (min-width: 660px) {
+  .options-page [data-slot='field']:has(select, [data-slot='toggle-group']) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

@@ -1,4 +1,4 @@
-# TabHop 2.1.0
+# TabHop 2.1.1
 
 简体中文 · [English](README.en.md)
 
@@ -34,7 +34,8 @@ Chrome 保留 Ctrl + W 用于关闭页面。扩展最多预设四组键，原先
 - 双击标题编辑别名，留空恢复网页标题。右键打开菜单，可重新编号、固定、静音、复制网址、跨窗口移动或关闭网页。卡片 × 只解除编号，保留网页。
 - 侧边栏和切换小窗的所有分类及搜索结果共用列表、网格或图标视图。新用户默认列表，升级优先保留原设置页的已编号视图。Ctrl + Q 始终为九宫格。
 - 在列表模式下，Alt + Q 窗口内容宽度达到 720px 时，右侧显示选中页的缓存截图或站点图标。移动鼠标或按上下键更新预览。设置中可关闭宽窗口预览。网格模式可调整卡片大小。
-- 齿轮内可设置域名、状态、侧边栏收起行为、截图、通知和界面语言。支持简体中文、繁體中文、英语、日语、韩语、西班牙语、法语、德语、巴西葡萄牙语和俄语。默认跟随浏览器，手动选择后立即生效并同步扩展右键菜单。浏览器快捷键管理页的命令说明跟随浏览器语言。
+- 右键工具栏图标选择「扩展选项」，或点击侧边栏齿轮，打开独立设置页。切换小窗的齿轮提供快捷设置，点击「更多设置」打开完整设置页。
+- 设置页可调整域名、状态、侧边栏收起行为、截图、通知和界面语言。支持简体中文、繁體中文、英语、日语、韩语、西班牙语、法语、德语、巴西葡萄牙语和俄语。默认跟随浏览器，手动选择后立即生效并同步扩展右键菜单。浏览器快捷键管理页的命令说明跟随浏览器语言。
 
 ## 快速搜索
 
@@ -74,7 +75,7 @@ pnpm build
 pnpm test
 ```
 
-- `pnpm build` 编译 TypeScript，生成可加载目录 `switchTab/`、带版本号的 `dist/TabHop-2.1.0.zip` 和内容相同的 `switchTab.zip`。修改源码并重新构建后，在扩展管理页重新加载。
+- `pnpm build` 编译 TypeScript，生成可加载目录 `switchTab/`、带版本号的 `dist/TabHop-2.1.1.zip` 和内容相同的 `switchTab.zip`。修改源码并重新构建后，在扩展管理页重新加载。
 - `pnpm test` 会先构建，再运行编号、角标、窗口切换和打包一致性测试。
 - 版本号以 `public/manifest.json` 为准。生成的目录和 ZIP 不提交到 Git，GitHub Actions 在测试通过后提供 ZIP。
 
@@ -82,6 +83,6 @@ pnpm test
 
 ## 商店链接
 
-商店版本可能落后于仓库代码。安装 2.1.0 前请核对商店显示的版本，或使用本地构建包。
+商店版本可能落后于仓库代码。安装 2.1.1 前请核对商店显示的版本，或使用本地构建包。
 
 [Chrome Web Store](https://chromewebstore.google.com/detail/switchtab/imlemoadabijcdannogngemddopdecpf) · [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/quicktoggletab/fgpopcignfobonnfhlfnafdkdmjiemag)

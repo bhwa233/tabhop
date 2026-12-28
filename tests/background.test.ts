@@ -189,13 +189,9 @@ async function setup(supportsTab = false) {
     local,
     session,
     urls,
-    send: (input: object) =>
+    send: (input: object, url = 'sidepanel.html') =>
       new Promise<{ ok?: boolean; error?: string }>((resolve) => {
-        onMessage.fire(
-          input as { command: string },
-          { url: 'sidepanel.html' },
-          resolve,
-        );
+        onMessage.fire(input as { command: string }, { url }, resolve);
       }),
     panels,
     message: onMessage.fire,
@@ -448,6 +444,20 @@ test('语言设置即时更新右键菜单并保留原有菜单项目', async ()
   assert.equal((local.prefs as typeof defaults).language, 'de');
 });
 
+test('独立设置页可修改偏好和清除预览，不能通过消息切换标签', async () => {
+  const { send, message, local, previews } = await setup();
+  const url = 'options.html';
+  await send({ command: 'preferences', options: { theme: 'dark' } }, url);
+  assert.equal((local.prefs as typeof defaults).theme, 'dark');
+  previews['preview:11'] = 'test';
+  await send({ command: 'purge' }, url);
+  assert.deepEqual(previews, {});
+  assert.equal(
+    message({ command: 'activate', tabId: 11 }, { url }, () => assert.fail()),
+    undefined,
+  );
+});
+
 test('发布包与本地安装目录一致，命令说明与编号一致', () => {
   const files = unzipSync(readFileSync('switchTab.zip'));
   for (const [path, bytes] of Object.entries(files)) {
@@ -471,13 +481,14 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
     'js/background.js',
     'js/early.js',
     'js/model.js',
+    'js/options.js',
     'js/popup.js',
     'js/shared.js',
     ...Object.keys(languages)
       .map((code) => 'lang/' + code + '.json')
       .sort(),
     'manifest.json',
-
+    'options.html',
     'picker.html',
     'popup.css',
     'sidepanel.html',
@@ -491,6 +502,11 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
   assert.ok(manifest.permissions.includes('activeTab'));
   assert.ok(manifest.permissions.includes('favicon'));
   assert.equal(manifest.permissions.includes('tabCapture'), false);
+  assert.equal(manifest.options_page, 'options.html');
+  assert.match(
+    Buffer.from(files['options.html']).toString(),
+    /src="js\/options.js"/,
+  );
   assert.equal(manifest.side_panel.default_path, 'sidepanel.html');
   assert.deepEqual(files['sidepanel.html'], files['picker.html']);
   assert.equal(manifest.optional_permissions, undefined);
@@ -514,7 +530,7 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
     ).length,
     4,
   );
-  assert.equal(manifest.version, '2.1.0');
+  assert.equal(manifest.version, '2.1.1');
   const messages = nativeLocales.map((locale) =>
     JSON.parse(
       Buffer.from(files['_locales/' + locale + '/messages.json']).toString(),

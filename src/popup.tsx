@@ -421,7 +421,13 @@ function App() {
         id="settings"
         className={cn(unbound && 'unbound')}
         title={t('settings')}
-        onClick={() => startTransition(() => setSettings(true))}
+        onClick={() => {
+          if (panel)
+            void chrome.runtime
+              .openOptionsPage()
+              .catch((error) => setError(error.message));
+          else startTransition(() => setSettings(true));
+        }}
       >
         <Settings2 />
       </Button>
@@ -646,7 +652,14 @@ function App() {
   if (settings)
     return (
       <Suspense fallback={null}>
-        <Settings prefs={prefs} run={run} back={() => setSettings(false)} />
+        <Settings
+          t={t}
+          shortcuts={shortcuts}
+          quick={switching}
+          prefs={prefs}
+          run={run}
+          back={() => setSettings(false)}
+        />
       </Suspense>
     );
   return (

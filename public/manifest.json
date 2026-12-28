@@ -1,7 +1,7 @@
 {
   "name": "TabHop",
   "description": "__MSG_description__",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "manifest_version": 3,
   "minimum_chrome_version": "102",
   "icons": {
@@ -19,6 +19,7 @@
     "contextMenus",
     "sidePanel"
   ],
+  "options_page": "options.html",
   "side_panel": {
     "default_path": "sidepanel.html"
   },

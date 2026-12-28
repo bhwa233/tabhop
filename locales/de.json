@@ -120,5 +120,7 @@
   "slot": "Nummer {n}",
   "setSlot": "Nummer {n} zuweisen",
   "switchSlot": "Zu Nummer {n} wechseln",
-  "description": "Tabs nummerieren, per Tastatur zwischen Fenstern wechseln und Tabs nach Titel, URL oder Alias mit Vorschau suchen."
+  "description": "Tabs nummerieren, per Tastatur zwischen Fenstern wechseln und Tabs nach Titel, URL oder Alias mit Vorschau suchen.",
+  "quickSettings": "Schnelleinstellungen",
+  "moreSettings": "Weitere Einstellungen"
 }

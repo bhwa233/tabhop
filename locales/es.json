@@ -120,5 +120,7 @@
   "slot": "Número {n}",
   "setSlot": "Asignar número {n}",
   "switchSlot": "Ir al número {n}",
-  "description": "Numera pestañas, cambia de ventana con el teclado y busca por título, URL o alias con vistas previas."
+  "description": "Numera pestañas, cambia de ventana con el teclado y busca por título, URL o alias con vistas previas.",
+  "quickSettings": "Ajustes rápidos",
+  "moreSettings": "Más ajustes"
 }

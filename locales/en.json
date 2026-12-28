@@ -120,5 +120,7 @@
   "slot": "Slot {n}",
   "setSlot": "Assign number {n}",
   "switchSlot": "Switch to number {n}",
-  "description": "Number tabs 1–9, switch across windows by keyboard, and find open tabs by title, URL or alias with page previews."
+  "description": "Number tabs 1–9, switch across windows by keyboard, and find open tabs by title, URL or alias with page previews.",
+  "quickSettings": "Quick settings",
+  "moreSettings": "More settings"
 }

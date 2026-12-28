@@ -120,5 +120,7 @@
   "slot": "Número {n}",
   "setSlot": "Atribuir número {n}",
   "switchSlot": "Ir para o número {n}",
-  "description": "Numere guias, alterne entre janelas pelo teclado e pesquise por título, URL ou apelido com prévias."
+  "description": "Numere guias, alterne entre janelas pelo teclado e pesquise por título, URL ou apelido com prévias.",
+  "quickSettings": "Configurações rápidas",
+  "moreSettings": "Mais configurações"
 }

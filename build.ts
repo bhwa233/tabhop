@@ -12,7 +12,7 @@ import { zipSync } from 'fflate';
 import { build } from 'esbuild';
 
 const ui = await build({
-  entryPoints: ['src/model.ts', 'src/popup.tsx'],
+  entryPoints: ['src/model.ts', 'src/popup.tsx', 'src/options.tsx'],
   outdir: 'js',
   splitting: true,
   chunkNames: 'chunk-[hash]',
@@ -30,6 +30,7 @@ const files: Record<string, Buffer> = {
   'icon.png': readFileSync('public/icon.png'),
   'sidepanel.html': view,
   'picker.html': view,
+  'options.html': readFileSync('public/options.html'),
   'icon16.png': readFileSync('public/icon16.png'),
   'icon32.png': readFileSync('public/icon32.png'),
   'icon48.png': readFileSync('public/icon48.png'),

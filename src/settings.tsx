@@ -22,17 +22,23 @@ import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Kbd } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
-import { t, shortcuts, type Run } from './model';
-import { languages, defaults, type Prefs } from './shared';
+import type { Run } from './model';
+import { languages, defaults, type Prefs, type Messages } from './shared';
 
 export function Settings({
   prefs,
   run,
   back,
+  t,
+  shortcuts,
+  quick = false,
 }: {
   prefs: Prefs;
   run: Run;
-  back: () => void;
+  back?: () => void;
+  quick?: boolean;
+  t: (key: keyof Messages) => string;
+  shortcuts: Record<string, string | undefined>;
 }) {
   const [cleared, setCleared] = useState(false);
   const update = (options: Partial<Prefs>) =>
@@ -86,94 +92,118 @@ export function Settings({
     ['open-side-panel', t('toggleSidePanel')],
   ];
   return (
-    <section id="prefs" className="mx-auto w-full max-w-lg">
+    <section
+      id="prefs"
+      className={back ? 'mx-auto w-full max-w-lg' : 'options-page'}
+    >
       <header className="bar">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('back')}
-          onClick={back}
-        >
-          <ArrowLeft />
-        </Button>
-        <h1>{t('settings')}</h1>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('closeSettings')}
-          onClick={back}
-        >
-          <X />
-        </Button>
+        {back ? (
+          <>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('back')}
+              onClick={back}
+            >
+              <ArrowLeft />
+            </Button>
+            <h1>{quick ? t('quickSettings') : t('settings')}</h1>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('closeSettings')}
+              onClick={back}
+            >
+              <X />
+            </Button>
+          </>
+        ) : (
+          <>
+            <img className="brand" src="icon32.png" alt="" />
+            <h1>TabHop · {t('settings')}</h1>
+            <span className="text-xs text-muted-foreground">
+              v{chrome.runtime.getManifest().version}
+            </span>
+          </>
+        )}
       </header>
       <div className="p-4 flex flex-col gap-5">
-        <Field>
-          <FieldLabel htmlFor="language">{t('language')}</FieldLabel>
-          <select
-            id="language"
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            value={prefs.language}
-            onChange={(event) => void update({ language: event.target.value })}
-          >
-            <option value="auto">{t('auto')}</option>
-            {Object.entries(languages).map(([code, label]) => (
-              <option key={code} lang={code} value={code}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <FieldSet>
-          <FieldLegend>
-            <Keyboard />
-            {t('shortcuts')}
-          </FieldLegend>
-          <div className="flex flex-col gap-2.5">
-            {commands.map(([key, label]) => (
-              <div className="flex items-center justify-between" key={key}>
-                {label}
-                <Kbd>{shortcuts[key] || t('notSet')}</Kbd>
+        {!quick && (
+          <>
+            <Field>
+              <FieldLabel htmlFor="language">{t('language')}</FieldLabel>
+              <select
+                id="language"
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                value={prefs.language}
+                onChange={(event) =>
+                  void update({ language: event.target.value })
+                }
+              >
+                <option value="auto">{t('auto')}</option>
+                {Object.entries(languages).map(([code, label]) => (
+                  <option key={code} lang={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <FieldSet>
+              <FieldLegend>
+                <Keyboard />
+                {t('shortcuts')}
+              </FieldLegend>
+              <div className="flex flex-col gap-2.5">
+                {commands.map(([key, label]) => (
+                  <div className="flex items-center justify-between" key={key}>
+                    {label}
+                    <Kbd>{shortcuts[key] || t('notSet')}</Kbd>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              chrome.tabs.create({
-                url: navigator.userAgent.includes('Edg/')
-                  ? 'edge://extensions/shortcuts'
-                  : 'chrome://extensions/shortcuts',
-              })
-            }
-          >
-            {t('editShortcuts')}
-            <ArrowUpRight data-icon="inline-end" />
-          </Button>
-        </FieldSet>
-        <Separator />
-        <FieldSet>
-          <FieldLegend>
-            <MousePointer2 />
-            {t('behavior')}
-          </FieldLegend>
-          <FieldGroup className="gap-3">
-            {toggle('toggle', t('togglePanelWithShortcut'))}
-            {toggle('closeAfter', t('closePanelAfterSwitching'))}
-            {toggle('notify', t('showAssignmentNotifications'))}
-            {toggle('rememberSize', t('rememberWindowSizes'))}
-            {toggle('rememberPosition', t('rememberWindowPositions'))}
-            <Button
-              variant="outline"
-              onClick={() =>
-                chrome.storage.local.remove(['bounds:assign', 'bounds:switch'])
-              }
-            >
-              {t('resetWindowBounds')}
-            </Button>
-          </FieldGroup>
-        </FieldSet>
-        <Separator />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  chrome.tabs.create({
+                    url: navigator.userAgent.includes('Edg/')
+                      ? 'edge://extensions/shortcuts'
+                      : 'chrome://extensions/shortcuts',
+                  })
+                }
+              >
+                {t('editShortcuts')}
+                <ArrowUpRight data-icon="inline-end" />
+              </Button>
+            </FieldSet>
+            <Separator />
+            <FieldSet>
+              <FieldLegend>
+                <MousePointer2 />
+                {t('behavior')}
+              </FieldLegend>
+              <FieldGroup className="gap-3">
+                {toggle('toggle', t('togglePanelWithShortcut'))}
+                {toggle('closeAfter', t('closePanelAfterSwitching'))}
+                {toggle('notify', t('showAssignmentNotifications'))}
+                {toggle('rememberSize', t('rememberWindowSizes'))}
+                {toggle('rememberPosition', t('rememberWindowPositions'))}
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    chrome.storage.local.remove([
+                      'bounds:assign',
+                      'bounds:switch',
+                    ])
+                  }
+                >
+                  {t('resetWindowBounds')}
+                </Button>
+              </FieldGroup>
+            </FieldSet>
+            <Separator />
+          </>
+        )}
         <FieldSet>
           <FieldLegend>
             <SlidersHorizontal />
@@ -190,11 +220,17 @@ export function Settings({
               cards: t('grid'),
               icons: t('icons'),
             })}
-            <p className="text-muted-foreground text-xs">{t('layoutHint')}</p>
+            {!quick && (
+              <p className="text-muted-foreground text-xs">{t('layoutHint')}</p>
+            )}
             {prefs.layout === 'list' && (
               <>
                 {toggle('widePreview', t('previewInWideWindows'))}
-                <p className="text-muted-foreground text-xs">{t('wideHint')}</p>
+                {!quick && (
+                  <p className="text-muted-foreground text-xs">
+                    {t('wideHint')}
+                  </p>
+                )}
               </>
             )}
             {prefs.layout === 'cards' &&
@@ -208,37 +244,57 @@ export function Settings({
           </FieldGroup>
         </FieldSet>
         <Separator />
-        <FieldSet>
-          <FieldLegend>
-            <Shield />
-            {t('privacy')}
-          </FieldLegend>
-          {toggle('capture', t('automaticPreviews'))}
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {t('privacyHint')}
-          </p>
+        {quick ? (
           <Button
+            id="more-settings"
             variant="outline"
-            size="sm"
-            onClick={async () => {
-              if (await run('purge')) setCleared(true);
-            }}
+            onClick={() => chrome.runtime.openOptionsPage()}
           >
-            {cleared ? (
-              <Check data-icon="inline-start" />
-            ) : (
-              <Trash2 data-icon="inline-start" />
-            )}
-            {cleared ? t('clearedClearAgain') : t('clearPreviews')}
+            {t('moreSettings')}
+            <ArrowUpRight data-icon="inline-end" />
           </Button>
-        </FieldSet>
-        <Separator />
-        <div className="flex justify-between items-center text-muted-foreground text-xs">
-          TabHop v{chrome.runtime.getManifest().version}
-          <Button size="xs" variant="ghost" onClick={() => update(defaults)}>
-            {t('resetSettings')}
-          </Button>
-        </div>
+        ) : (
+          <>
+            <FieldSet>
+              <FieldLegend>
+                <Shield />
+                {t('privacy')}
+              </FieldLegend>
+              {toggle('capture', t('automaticPreviews'))}
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {t('privacyHint')}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  if (await run('purge')) setCleared(true);
+                }}
+              >
+                {cleared ? (
+                  <Check data-icon="inline-start" />
+                ) : (
+                  <Trash2 data-icon="inline-start" />
+                )}
+                {cleared ? t('clearedClearAgain') : t('clearPreviews')}
+              </Button>
+            </FieldSet>
+            <Separator />
+            <div className="flex justify-between items-center text-muted-foreground text-xs">
+              {back && (
+                <span>TabHop v{chrome.runtime.getManifest().version}</span>
+              )}
+              <Button
+                className="ml-auto"
+                size="xs"
+                variant="ghost"
+                onClick={() => update(defaults)}
+              >
+                {t('resetSettings')}
+              </Button>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );

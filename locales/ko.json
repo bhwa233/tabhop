@@ -120,5 +120,7 @@
   "slot": "{n}번",
   "setSlot": "{n}번 지정",
   "switchSlot": "{n}번으로 전환",
-  "description": "탭에 번호를 지정하고 창 사이를 전환하세요. 제목, URL, 별칭으로 탭을 검색하고 미리보기를 확인하세요."
+  "description": "탭에 번호를 지정하고 창 사이를 전환하세요. 제목, URL, 별칭으로 탭을 검색하고 미리보기를 확인하세요.",
+  "quickSettings": "빠른 설정",
+  "moreSettings": "추가 설정"
 }

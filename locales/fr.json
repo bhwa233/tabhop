@@ -120,5 +120,7 @@
   "slot": "Numéro {n}",
   "setSlot": "Attribuer le numéro {n}",
   "switchSlot": "Passer au numéro {n}",
-  "description": "Numérotez les onglets, changez de fenêtre au clavier et recherchez par titre, URL ou alias avec aperçu."
+  "description": "Numérotez les onglets, changez de fenêtre au clavier et recherchez par titre, URL ou alias avec aperçu.",
+  "quickSettings": "Réglages rapides",
+  "moreSettings": "Plus de paramètres"
 }
