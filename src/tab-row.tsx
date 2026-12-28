@@ -1,4 +1,11 @@
-import { useRef, useState, type DragEvent } from 'react';
+import {
+  memo,
+  useEffect,
+  useSyncExternalStore,
+  useRef,
+  useState,
+  type DragEvent,
+} from 'react';
 import {
   ArrowUpRight,
   Copy,
@@ -43,6 +50,9 @@ import {
   data,
   t,
   favicon,
+  previewFor,
+  loadPreview,
+  subscribePreviews,
   host,
   picker,
   shortcuts,
@@ -172,15 +182,15 @@ export function dropSlot(key: string, run: Run) {
   };
 }
 type RowProps = {
-  point?: () => void;
+  point?: (index: number) => void;
   index: number;
   row: Item;
   cursor: boolean;
   layout: string;
   run: Run;
-  jump: () => void;
+  jump: (row: Item) => void;
   edit: (edit: Edit) => void;
-  unbind: () => void;
+  unbind: (row: Item) => void;
   fail: (message: string) => void;
 };
 function Status({ row }: { row: Item }) {
@@ -208,11 +218,20 @@ function Status({ row }: { row: Item }) {
   );
 }
 
+export function usePreview(row?: Item) {
+  const id = data.prefs.capture && row?.key && !row.hidden ? row.id : undefined;
+  useEffect(() => {
+    if (id !== undefined) void loadPreview(id);
+  }, [id]);
+  return useSyncExternalStore(subscribePreviews, () => previewFor(id));
+}
+
 export function Visual({ row }: { row: Item }) {
+  const preview = usePreview(row);
   return (
     <span className="visual">
-      {row.preview ? (
-        <img className="thumbnail" alt="" src={row.preview} draggable={false} />
+      {preview ? (
+        <img className="thumbnail" alt="" src={preview} draggable={false} />
       ) : (
         <>
           <Icon row={row} large />
@@ -224,19 +243,21 @@ export function Visual({ row }: { row: Item }) {
     </span>
   );
 }
-export function TabRow({
+export const TabRow = memo(function TabRow({
   row,
   index,
   point,
   cursor,
   layout,
   run,
-  jump,
+  jump: onJump,
   edit,
-  unbind,
+  unbind: onUnbind,
   fail,
 }: RowProps) {
   const { key, id, tab, name, url, saved } = row;
+  const jump = () => onJump(row);
+  const unbind = () => onUnbind(row);
   const selected = id !== undefined && id === data.current?.id;
   const cards = layout === 'cards',
     icons = layout === 'icons';
@@ -247,7 +268,7 @@ export function TabRow({
   const item = (
     <div
       id={'row-' + index}
-      onPointerMove={point}
+      onPointerMove={point ? () => point(index) : undefined}
       data-slot={key || undefined}
       className={cn('row', selected && 'current', cursor && 'cursor')}
       draggable={!!key && !picker}
@@ -466,4 +487,4 @@ export function TabRow({
       </ContextMenuContent>
     </ContextMenu>
   );
-}
+});

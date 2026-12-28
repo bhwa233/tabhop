@@ -37,7 +37,7 @@ Ordinary numbers are released when the tab closes. Session data, including previ
 
 TabHop uses `tabs` for tab details, `storage` for settings and session data, `favicon` for site icons, `sidePanel` for the native panel, `contextMenus` for right-click actions and `notifications` for assignment notifications. It requests no all-sites access and injects no scripts into pages.
 
-With temporary `activeTab` access, TabHop can capture the visible area of a numbered page. It keeps a compressed WebP preview in session storage. Switching through TabHop can refresh the preview of the page you are leaving. Switching through the browser tab strip may leave the previous preview in place. When access is unavailable, the site icon appears instead. Previews can contain private information. Hide a page's preview from its context menu or turn off automatic previews to clear the cache.
+With temporary `activeTab` access, TabHop can capture the visible area of a numbered page. It keeps a compressed WebP preview in session storage. TabHop requests a preview in the background after assignment and about one second after a numbered tab becomes active or finishes loading. Switching never waits for a capture, so quick switches may leave the previous preview in place. When access is unavailable, the site icon appears instead. Previews can contain private information. Hide a page's preview from its context menu or turn off automatic previews to clear the cache.
 
 Search stays local. TabHop does not access browser bookmarks or recently closed sessions, send queries to a search engine, or navigate to an arbitrary address typed in the search field.
 

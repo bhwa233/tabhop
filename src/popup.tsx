@@ -1,6 +1,12 @@
-import { running, searchRows } from './results';
+import { loadPinyin, running, searchRows } from './results';
 import {
   Fragment,
+  startTransition,
+  useCallback,
+  lazy,
+  Suspense,
+  useMemo,
+  useLayoutEffect,
   useState,
   useEffect,
   useRef,
@@ -67,13 +73,23 @@ import {
 } from './model';
 import {
   Visual,
+  usePreview,
   Icon,
   TabRow,
   dropSlot,
   EditDialog,
   type Edit,
 } from './tab-row';
-import { Settings } from './settings';
+const Settings = lazy(async () => ({
+  default: (await import('./settings')).Settings,
+}));
+
+declare global {
+  interface Window {
+    tabHopStartup?: AbortController;
+    tabHopDigit?: KeyboardEvent;
+  }
+}
 
 const theme = matchMedia('(prefers-color-scheme: dark)');
 function syncTheme() {
@@ -93,10 +109,8 @@ function watchWidth(listener: () => void) {
 }
 const getData = () => data;
 function App() {
-  const { prefs, slots, items, current, en } = useSyncExternalStore(
-    subscribe,
-    getData,
-  );
+  const model = useSyncExternalStore(subscribe, getData);
+  const { prefs, slots, items, current, en } = model;
   const [mode, setMode] = useState(
     switching && !slots.length ? 'running' : 'numbered',
   );
@@ -132,13 +146,28 @@ function App() {
   };
   const q = query.trim().toLowerCase();
   const layout = prefs.layout;
-  const results = q
-    ? searchRows(data, q)
-    : mode === 'numbered'
-      ? slots
-      : mode === 'opened'
-        ? data.opened
-        : running(data);
+  const [phonetic, setPhonetic] = useState(false);
+  const needsPinyin =
+    !phonetic &&
+    /^[a-z]+$/.test(q) &&
+    [...items, ...slots].some((row) =>
+      /[\u3400-\u9fff]/.test(row.name + (row.tab?.title || '')),
+    );
+  useEffect(() => {
+    if (needsPinyin && !phonetic)
+      void loadPinyin().then(() => setPhonetic(true));
+  }, [needsPinyin, phonetic]);
+  const results = useMemo(
+    () =>
+      q
+        ? searchRows(model, q)
+        : mode === 'numbered'
+          ? slots
+          : mode === 'opened'
+            ? model.opened
+            : running(model),
+    [model, mode, q, phonetic],
+  );
   const wide = useSyncExternalStore(watchWidth, () => wideWindow.matches);
   const split =
     switching &&
@@ -147,6 +176,7 @@ function App() {
     prefs.widePreview &&
     results.length > 0;
   const selected = results[cursor] ?? results[0];
+  const selectedPreview = usePreview(split ? selected : undefined);
   const searching = searchFocused || !!query;
 
   const windows = [...new Set(items.map((r) => r.tab!.windowId))];
@@ -177,30 +207,36 @@ function App() {
   useEffect(() => {
     if (settings) setSearchFocused(false);
   }, [settings]);
-  const run: Run = async (command, tabId = currentId, extra = {}) => {
-    setError('');
-    const reply = await chrome.runtime.sendMessage({
-      command,
-      tabId,
-      source: currentId,
-      ...extra,
-    });
-    if (reply.error) {
-      setError(reply.error);
-      return false;
-    }
-    const jumped =
-      command === 'activate' ||
-      command === 'previous-tab' ||
-      command.startsWith('switch');
-    if (picker && (jumped || command.startsWith('set'))) window.close();
-    else if (jumped && panel && prefs.closeAfter) await closePanel();
-    return true;
-  };
-  function unbind(row: Item) {
-    if (row.saved) setEdit({ type: 'forget', row });
-    else void run('clear', row.id);
-  }
+  const run = useCallback<Run>(
+    async (command, tabId = currentId, extra = {}) => {
+      setError('');
+      const reply = await chrome.runtime.sendMessage({
+        command,
+        tabId,
+        focusedWindow: panel ? current?.tab?.windowId : undefined,
+        ...extra,
+      });
+      if (reply.error) {
+        setError(reply.error);
+        return false;
+      }
+      const jumped =
+        command === 'activate' ||
+        command === 'previous-tab' ||
+        command.startsWith('switch');
+      if (picker && (jumped || command.startsWith('set'))) window.close();
+      else if (jumped && panel && prefs.closeAfter) await closePanel();
+      return true;
+    },
+    [currentId, current?.tab?.windowId, prefs.closeAfter],
+  );
+  const unbind = useCallback(
+    (row: Item) => {
+      if (row.saved) setEdit({ type: 'forget', row });
+      else void run('clear', row.id);
+    },
+    [run],
+  );
   function assign(key: string) {
     if (!current) {
       if (picker) window.close();
@@ -209,11 +245,14 @@ function App() {
     if (current.key === key && !picker) unbind(current);
     else void run('set' + key);
   }
-  function jump(row: Item) {
-    if (row.key) void run('switch' + row.key);
-    else void run('activate', row.id);
-  }
-  useEffect(() => {
+  const jump = useCallback(
+    (row: Item) => {
+      if (row.key) void run('switch' + row.key);
+      else void run('activate', row.id);
+    },
+    [run],
+  );
+  useLayoutEffect(() => {
     function handle(e: KeyboardEvent) {
       if (
         e.defaultPrevented ||
@@ -322,6 +361,13 @@ function App() {
         }
       }
     }
+    window.tabHopStartup?.abort();
+    delete window.tabHopStartup;
+    if (window.tabHopDigit) {
+      const digit = window.tabHopDigit;
+      delete window.tabHopDigit;
+      handle(digit);
+    }
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
   });
@@ -366,7 +412,7 @@ function App() {
         id="settings"
         className={cn(unbound && 'unbound')}
         title={t('设置', 'Settings')}
-        onClick={() => setSettings(true)}
+        onClick={() => startTransition(() => setSettings(true))}
       >
         <Settings2 />
       </Button>
@@ -574,7 +620,11 @@ function App() {
   );
 
   if (settings)
-    return <Settings prefs={prefs} run={run} back={() => setSettings(false)} />;
+    return (
+      <Suspense fallback={null}>
+        <Settings prefs={prefs} run={run} back={() => setSettings(false)} />
+      </Suspense>
+    );
   return (
     <div className={cn('shell', screen)}>
       {!switching && (
@@ -735,14 +785,14 @@ function App() {
                     )}
                   <TabRow
                     row={row}
-                    point={split ? () => setCursor(i) : undefined}
+                    point={split ? setCursor : undefined}
                     cursor={cursor === i}
                     index={i}
                     layout={layout}
                     run={run}
-                    jump={() => jump(row)}
+                    jump={jump}
                     edit={setEdit}
-                    unbind={() => unbind(row)}
+                    unbind={unbind}
                     fail={setError}
                   />
                 </Fragment>
@@ -789,7 +839,7 @@ function App() {
                     {selected.name}
                   </strong>
                 </div>
-                {prefs.domain && selected.preview && (
+                {prefs.domain && selectedPreview && (
                   <small className="truncate text-muted-foreground">
                     {host(selected.url)}
                   </small>

@@ -1,5 +1,9 @@
-import { pinyin } from 'pinyin-pro';
 import type { Item, Model } from './model';
+
+let pinyin: typeof import('pinyin-pro').pinyin | undefined;
+export async function loadPinyin() {
+  pinyin = (await import('pinyin-pro')).pinyin;
+}
 
 const phonetics = new Map<string, string>();
 function score(row: Item, q: string) {
@@ -10,7 +14,7 @@ function score(row: Item, q: string) {
   if (titles.some((s) => s.startsWith(q))) return 4;
   if (titles.some((s) => s.includes(q))) return 3;
   if (row.url.toLowerCase().includes(q)) return 2;
-  if (!/^[a-z]+$/.test(q)) return 0;
+  if (!pinyin || !/^[a-z]+$/.test(q)) return 0;
   for (const title of titles) {
     if (!/[\u3400-\u9fff]/.test(title)) continue;
     if (!phonetics.has(title)) {

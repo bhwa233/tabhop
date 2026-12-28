@@ -17,7 +17,8 @@ const params = new URLSearchParams(location.search);
 export const assigning = picker && params.get('mode') === 'assign';
 export const switching = picker && !assigning;
 const source = Number(params.get('origin'));
-const { id: windowId } = await chrome.windows.getCurrent();
+const currentWindow = chrome.windows.getCurrent();
+const commands = chrome.commands.getAll();
 
 let focusTimer: number | undefined;
 function checkPickerFocus() {
@@ -29,14 +30,6 @@ function checkPickerFocus() {
     if (win.id === windowId && !win.focused) window.close();
   }, 300);
 }
-if (picker) {
-  window.addEventListener('blur', checkPickerFocus);
-  chrome.windows.onFocusChanged.addListener(checkPickerFocus);
-  checkPickerFocus();
-}
-export const shortcuts = Object.fromEntries(
-  (await chrome.commands.getAll()).map((c) => [c.name, c.shortcut]),
-);
 export function closePanel() {
   if (chrome.sidePanel?.close && windowId !== undefined)
     return chrome.sidePanel.close({ windowId });
@@ -51,16 +44,16 @@ export type Item = {
   url: string;
   alias: string;
   saved: boolean;
-  preview?: string;
   hidden?: boolean;
   other?: boolean;
 };
 
 export async function readModel() {
-  const [session, local, all] = await Promise.all([
+  const [session, local, all, { id: windowId }] = await Promise.all([
     chrome.storage.session.get<Session>(initial),
     chrome.storage.local.get<Local>({ saved: {}, prefs: defaults }),
     chrome.tabs.query({}),
+    currentWindow,
   ]);
   const { bindings, aliases, recent, opened } = session;
   const { saved } = local;
@@ -71,14 +64,6 @@ export async function readModel() {
   const active = picker
     ? tabs.find((tab) => tab.id === source)
     : tabs.find((tab) => tab.windowId === windowId && tab.active);
-  const images = prefs.capture
-    ? await chrome.storage.session.get<Record<string, string>>(
-        Object.values(bindings).flatMap((id) => [
-          'preview:' + id,
-          'hidden:' + id,
-        ]),
-      )
-    : {};
   const items: Item[] = tabs.map((tab) => {
     const id = tab.id!,
       key = numberOf(bindings, id) || '';
@@ -91,8 +76,8 @@ export async function readModel() {
       name: alias || tab.title || tab.url || (en ? 'Untitled' : '无标题'),
       alias,
       saved: !!saved[key],
-      preview: images['preview:' + id],
-      hidden: !!images['hidden:' + id],
+
+      hidden: hidden.has(id),
       other: tab.windowId !== (active?.windowId ?? windowId),
     };
   });
@@ -125,8 +110,18 @@ export async function readModel() {
   };
 }
 export type Model = Awaited<ReturnType<typeof readModel>>;
-export let data = await readModel();
-let revision = 0;
+const hidden = new Set<number>();
+const firstRead = readModel();
+const { id: windowId } = await currentWindow;
+if (picker) {
+  window.addEventListener('blur', checkPickerFocus);
+  chrome.windows.onFocusChanged.addListener(checkPickerFocus);
+  checkPickerFocus();
+}
+export const shortcuts = Object.fromEntries(
+  (await commands).map((c) => [c.name, c.shortcut]),
+);
+export let data = await firstRead;
 const listeners = new Set<() => void>();
 export function subscribe(fn: () => void) {
   listeners.add(fn);
@@ -134,12 +129,54 @@ export function subscribe(fn: () => void) {
     listeners.delete(fn);
   };
 }
-async function refresh() {
-  const n = ++revision;
-  const next = await readModel();
-  if (n !== revision) return;
-  data = next;
-  listeners.forEach((fn) => fn());
+// 仅展示预览时读取图像，更新截图不触发标签列表全量刷新。
+const images = new Map<number, string | null>();
+const previewListeners = new Set<() => void>();
+export function subscribePreviews(fn: () => void) {
+  previewListeners.add(fn);
+  return () => {
+    previewListeners.delete(fn);
+  };
+}
+export function previewFor(id?: number) {
+  return id === undefined ? undefined : images.get(id);
+}
+export async function loadPreview(id: number) {
+  if (images.has(id)) return;
+  images.set(id, null);
+  const key = 'preview:' + id;
+  const result = await chrome.storage.session.get<Record<string, string>>(key);
+  if (
+    images.get(id) === null &&
+    data.prefs.capture &&
+    data.slots.some((r) => r.id === id)
+  ) {
+    images.set(id, result[key] || '');
+    previewListeners.forEach((fn) => fn());
+  }
+}
+
+let scheduled = false;
+let reading = false;
+function refresh() {
+  if (scheduled) return;
+  scheduled = true;
+  if (!reading) window.setTimeout(update, 16);
+}
+async function update() {
+  scheduled = false;
+  reading = true;
+  try {
+    data = await readModel();
+    for (const id of images.keys()) {
+      if (!data.prefs.capture || !data.slots.some((row) => row.id === id))
+        images.delete(id);
+    }
+    listeners.forEach((fn) => fn());
+  } finally {
+    reading = false;
+    if (scheduled) window.setTimeout(update, 16);
+  }
 }
 if (panel) {
   function connect() {
@@ -153,7 +190,40 @@ if (panel) {
   }
   connect();
 }
-chrome.storage.onChanged.addListener(refresh);
+const flags = data.slots.flatMap((row) =>
+  row.id === undefined ? [] : ['hidden:' + row.id],
+);
+if (flags.length)
+  void chrome.storage.session.get(flags).then((values) => {
+    for (const key of flags) {
+      if (values[key]) hidden.add(Number(key.slice(7)));
+    }
+    if (hidden.size) refresh();
+  });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local') {
+    if (changes.prefs || changes.saved) refresh();
+    return;
+  }
+  if (area !== 'session') return;
+  for (const [key, change] of Object.entries(changes)) {
+    if (key.startsWith('preview:')) {
+      const id = Number(key.slice(8));
+      if (images.has(id)) {
+        images.set(
+          id,
+          typeof change.newValue === 'string' ? change.newValue : '',
+        );
+        previewListeners.forEach((fn) => fn());
+      }
+    } else if (key.startsWith('hidden:')) {
+      const id = Number(key.slice(7));
+      if (change.newValue) hidden.add(id);
+      else hidden.delete(id);
+      refresh();
+    } else if (Object.hasOwn(initial, key)) refresh();
+  }
+});
 if (picker)
   chrome.windows.onBoundsChanged.addListener(
     ({ id, state, width, height, left, top }) => {

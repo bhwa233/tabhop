@@ -1,10 +1,20 @@
-import { rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import {
+  readdirSync,
+  existsSync,
+  rmSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname } from 'node:path';
 import { zipSync } from 'fflate';
 import { build } from 'esbuild';
 
 const ui = await build({
-  entryPoints: ['src/popup.tsx'],
+  entryPoints: ['src/model.ts', 'src/popup.tsx'],
+  outdir: 'js',
+  splitting: true,
+  chunkNames: 'chunk-[hash]',
   bundle: true,
   write: false,
   minify: true,
@@ -23,8 +33,10 @@ const files: Record<string, Buffer> = {
   'icon32.png': readFileSync('public/icon32.png'),
   'icon48.png': readFileSync('public/icon48.png'),
   'popup.css': readFileSync('dist/popup.css'),
-  'js/popup.js': Buffer.from(ui.outputFiles[0].contents),
+  'js/early.js': readFileSync('public/early.js'),
 };
+for (const output of ui.outputFiles)
+  files['js/' + basename(output.path)] = Buffer.from(output.contents);
 for (const name of ['background', 'shared'])
   files['js/' + name + '.js'] = readFileSync('dist/src/' + name + '.js');
 for (const locale of ['zh_CN', 'en']) {
@@ -54,6 +66,11 @@ for (const locale of ['zh_CN', 'en']) {
       ),
     ),
   );
+}
+if (existsSync('switchTab/js')) {
+  for (const file of readdirSync('switchTab/js')) {
+    if (/^chunk-[\w-]+\.js$/.test(file)) rmSync('switchTab/js/' + file);
+  }
 }
 rmSync('switchTab/overview.html', { force: true });
 for (const [path, content] of Object.entries(files)) {

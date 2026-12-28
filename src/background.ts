@@ -23,7 +23,7 @@ type Input = {
   to?: string;
   value?: string;
   options?: Partial<Prefs>;
-  source?: number;
+  focusedWindow?: number;
 };
 let pending = Promise.resolve();
 let notificationTimer: ReturnType<typeof setTimeout>;
@@ -42,8 +42,37 @@ function serial(run: (s: State) => Promise<void>) {
   return task;
 }
 
-// captureVisibleTab 只能截取指定窗口的活动页。切页期间丢弃可能属于其他标签的画面。
-async function snapshot(tabId: number, onlyMissing = false, retry = true) {
+// 截图独立于命令队列。任务标识也用于作废正在编码的旧图。
+const previews = new Map<number, ReturnType<typeof setTimeout>>();
+function cancelPreview(id: number) {
+  clearTimeout(previews.get(id));
+  previews.delete(id);
+}
+function schedulePreview(
+  id: number,
+  onlyMissing = false,
+  delay = 0,
+  retry = true,
+) {
+  if (onlyMissing && previews.has(id)) return;
+  cancelPreview(id);
+  const task = setTimeout(() => {
+    const valid = () => previews.get(id) === task;
+    void snapshot(id, onlyMissing, valid, retry)
+      .catch((error) => console.debug(error))
+      .finally(() => {
+        if (valid()) previews.delete(id);
+      });
+  }, delay);
+  previews.set(id, task);
+}
+
+async function snapshot(
+  tabId: number,
+  onlyMissing: boolean,
+  valid: () => boolean,
+  retry: boolean,
+) {
   const key = 'preview:' + tabId;
   const hidden = 'hidden:' + tabId;
   const cached = await chrome.storage.session.get(
@@ -52,12 +81,13 @@ async function snapshot(tabId: number, onlyMissing = false, retry = true) {
   if (cached[hidden] || (onlyMissing && cached[key])) return;
   try {
     const tab = await chrome.tabs.get(tabId);
-    if (!tab.active || tab.status !== 'complete') return;
+    if (!valid() || !tab.active || tab.status !== 'complete') return;
     const data = await chrome.tabs.captureVisibleTab(tab.windowId, {
       format: 'jpeg',
     });
     const after = await chrome.tabs.get(tabId);
     if (
+      !valid() ||
       !after.active ||
       after.windowId !== tab.windowId ||
       after.url !== tab.url
@@ -83,22 +113,15 @@ async function snapshot(tabId: number, onlyMissing = false, retry = true) {
       reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(blob);
     });
-    await chrome.storage.session.set({ [key]: image });
+    if (valid()) await chrome.storage.session.set({ [key]: image });
   } catch (error) {
-    // 限流时只补试一次，不阻塞切换。重新检查编号、权限和活动页，避免串图。
+    // 限流时只补试一次，不阻塞切换。重新检查任务、权限和活动页，避免串图。
     if (
       retry &&
       error instanceof Error &&
       /MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND/.test(error.message)
     ) {
-      setTimeout(
-        () =>
-          void serial(async (state) => {
-            if (state.prefs.capture && numberOf(state.bindings, tabId))
-              await snapshot(tabId, true, false);
-          }),
-        1100,
-      );
+      if (valid()) schedulePreview(tabId, false, 1100, false);
     }
     // 没有临时授权、受限页面或 Chrome 截图限流时，编号和切换仍然可用。
     console.debug(
@@ -148,8 +171,10 @@ async function commit(s: State, before: Bindings, save = false) {
     if (id === undefined) continue;
     const key = numberOf(s.bindings, id);
     if (numberOf(before, id) === key) continue;
-    if (!key)
+    if (!key) {
+      cancelPreview(id);
       await chrome.storage.session.remove(['preview:' + id, 'hidden:' + id]);
+    }
     await badge(id, key ?? '');
   }
 }
@@ -162,6 +187,7 @@ function swap<T>(table: Record<string, T>, a: string, b: string) {
   else table[b] = left;
 }
 async function clearPreviews() {
+  for (const id of previews.keys()) cancelPreview(id);
   const names = Object.keys(await chrome.storage.session.get(null)).filter(
     (k) => k.startsWith('preview:'),
   );
@@ -187,23 +213,22 @@ async function restore(s: State, tabs: chrome.tabs.Tab[]) {
   if (keys.some((k) => before[k] !== s.bindings[k])) await commit(s, before);
 }
 
-async function activate(s: State, id: number, from?: number) {
-  if (
-    from !== undefined &&
-    from !== id &&
-    s.prefs.capture &&
-    numberOf(s.bindings, from)
-  )
-    await snapshot(from);
+async function activate(s: State, id: number, focusedWindow?: number) {
   const tab = await chrome.tabs
     .update(id, { active: true })
     .catch(async (error) => {
       if ((await chrome.tabs.query({})).some((t) => t.id === id)) throw error;
       await forgetClosed(s, id);
     });
-  if (tab) await chrome.windows.update(tab.windowId, { focused: true });
+  if (tab && tab.windowId !== focusedWindow)
+    await chrome.windows.update(tab.windowId, { focused: true });
 }
-async function visit(s: State, key: string, from?: number) {
+async function visit(
+  s: State,
+  key: string,
+  from?: number,
+  focusedWindow?: number,
+) {
   const saved = s.saved[key];
   if (saved && s.bindings[key] === undefined) {
     await restore(s, await chrome.tabs.query({}));
@@ -223,7 +248,7 @@ async function visit(s: State, key: string, from?: number) {
     }
   }
   const id = s.bindings[key];
-  if (id !== undefined) await activate(s, id, from);
+  if (id !== undefined) await activate(s, id, focusedWindow);
 }
 
 function perform({
@@ -233,7 +258,7 @@ function perform({
   to,
   value,
   options,
-  source,
+  focusedWindow,
 }: Input) {
   return serial(async (s) => {
     const { bindings, saved, aliases, prefs } = s;
@@ -246,17 +271,23 @@ function perform({
     }
     if (command === 'purge') return clearPreviews();
     if (command === 'previous-tab') {
+      const previous = s.recent.find((candidate) => candidate !== id);
+      if (previous !== undefined) {
+        const tab = await chrome.tabs.get(previous).catch(() => undefined);
+        if (tab && usable(tab)) return activate(s, previous, focusedWindow);
+      }
       const tabs = byRecency(
         (await chrome.tabs.query({})).filter(usable),
         s.recent,
       );
       const last = tabs.find((t) => t.id !== id);
-      if (last?.id !== undefined) await activate(s, last.id, id);
+      if (last?.id !== undefined) await activate(s, last.id, focusedWindow);
       return;
     }
     if (command === 'activate' && id !== undefined)
-      return activate(s, id, source);
-    if (/^switch[1-9]$/.test(command)) return visit(s, command.slice(-1), id);
+      return activate(s, id, focusedWindow);
+    if (/^switch[1-9]$/.test(command))
+      return visit(s, command.slice(-1), id, focusedWindow);
     const before = { ...bindings };
     if (
       command === 'swap' &&
@@ -283,16 +314,17 @@ function perform({
     if (command === 'toggle-preview' && old) {
       const key = 'hidden:' + id;
       if (value === 'hide') {
+        cancelPreview(id);
         await chrome.storage.session.set({ [key]: true });
         await chrome.storage.session.remove('preview:' + id);
       } else {
         await chrome.storage.session.remove(key);
-        if (prefs.capture) await snapshot(id);
+        if (prefs.capture) schedulePreview(id);
       }
       return;
     }
     if (command === 'preview') {
-      if (old && prefs.capture) await snapshot(id, true);
+      if (old && prefs.capture) schedulePreview(id, true);
       return;
     }
     if (command === 'alias') {
@@ -343,13 +375,14 @@ function perform({
     bindings[key] = id;
     await commit(s, before, !!saved[key]);
     if (prefs.notify) notify(say('已设为 ' + key + ' 号', 'Assigned ' + key));
-    if (prefs.capture) await snapshot(id);
+    if (prefs.capture) schedulePreview(id);
   });
 }
 
 async function forgetClosed(s: State, id: number, replacement?: number) {
   const key = numberOf(s.bindings, id);
   if (key) {
+    cancelPreview(id);
     await chrome.storage.session.remove(['preview:' + id, 'hidden:' + id]);
     if (replacement === undefined) delete s.bindings[key];
     else {
@@ -381,7 +414,8 @@ async function record(s: State, tab: chrome.tabs.Tab) {
     s.recent = [id, ...s.recent.filter((t) => t !== id)];
     await chrome.storage.session.set({ recent: s.recent });
   }
-  if (s.prefs.capture && numberOf(s.bindings, id)) await snapshot(id, true);
+  if (s.prefs.capture && numberOf(s.bindings, id))
+    schedulePreview(id, false, 1000);
 }
 
 // 记录创建顺序，激活、导航和跨窗口移动不改变顺序。
@@ -415,10 +449,12 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
 });
 chrome.tabs.onUpdated.addListener((id, change, tab) => {
   if (!change.url && !change.status) return;
+  if (!change.url && change.status === 'complete' && tab && !tab.active) return;
   return serial(async (s) => {
     let key = numberOf(s.bindings, id);
     if (change.url) {
       if (key) {
+        cancelPreview(id);
         await chrome.storage.session.remove('preview:' + id);
         if (s.saved[key] && s.saved[key].url !== change.url) {
           const before = { ...s.bindings };
@@ -433,7 +469,7 @@ chrome.tabs.onUpdated.addListener((id, change, tab) => {
     if (!key) return;
     if (change.status === 'loading') await badge(id, key);
     if (change.status === 'complete' && s.prefs.capture)
-      await snapshot(id, true);
+      schedulePreview(id, false, 1000);
   });
 });
 
@@ -468,12 +504,14 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 async function picker(tab: chrome.tabs.Tab, mode: string) {
-  const win = await chrome.windows.get(tab.windowId);
   const url = new URL(chrome.runtime.getURL('picker.html'));
   url.searchParams.set('mode', mode);
   url.searchParams.set('origin', String(tab.id));
   const key = 'bounds:' + mode;
-  const local = await chrome.storage.local.get(['prefs', key]);
+  const [win, local] = await Promise.all([
+    chrome.windows.get(tab.windowId),
+    chrome.storage.local.get(['prefs', key]),
+  ]);
   const prefs = { ...defaults, ...(local.prefs as Partial<Prefs>) };
   const bounds = pickerBounds(mode, win, (local[key] as Bounds) || {}, prefs);
   const create = (size: Bounds) =>
@@ -517,7 +555,9 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
     await picker(tab, command === 'assign-number' ? 'assign' : 'switch');
     return;
   }
-  return perform({ command, tabId: tab.id }).catch((e) => notify(e.message));
+  return perform({ command, tabId: tab.id, focusedWindow: tab.windowId }).catch(
+    (e) => notify(e.message),
+  );
 });
 chrome.runtime.onMessage.addListener((input: Input, sender, respond) => {
   const path = sender.url?.split('?')[0];

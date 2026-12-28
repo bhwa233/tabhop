@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { test, beforeEach, afterEach, mock } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+
+beforeEach(() => mock.timers.enable({ apis: ['setTimeout'] }));
+afterEach(() => mock.timers.reset());
+async function advance(ms = 0) {
+  mock.timers.tick(ms);
+  await setImmediate();
+}
 import { unzipSync } from 'fflate';
 
 function event<Args extends unknown[]>() {
@@ -191,8 +199,9 @@ test('侧边栏快捷键直接打开当前窗口，保留编号并补齐缺失�
   const opened = command('open-side-panel', { id: 22, windowId: 2 });
   assert.deepEqual(panels, [2]);
   await opened;
+  await advance();
   assert.deepEqual(bindings(), { 2: 22 });
-  assert.deepEqual(captures, [2, 2]);
+  assert.deepEqual(captures, [2]);
 });
 
 test('右键菜单按浏览器能力注册，操作目标标签页并支持取消编号', async () => {
@@ -288,17 +297,18 @@ test('关闭和切换交错时清除失效编号，不聚焦旧窗口', async ()
   assert.deepEqual(bindings(), {});
 });
 
-test('只为编号页请求截图，没有授权时仍能切换，已缓存的预览不在切入时重截', async () => {
+test('只为编号页请求截图，没有授权时仍能切换，切换时不等待预览更新', async () => {
   const { command, captures, previews, activated, focused } = await setup();
   await activated({ tabId: 11 });
   assert.deepEqual(captures, []);
   await command('set1', { id: 11 });
   await command('set2', { id: 22 });
+  await advance();
   assert.deepEqual(captures, [1, 2]);
   previews['preview:11'] = 'old';
   await activated({ tabId: 11 });
   await command('switch2', { id: 11 });
-  assert.deepEqual(captures, [1, 2, 1]);
+  assert.deepEqual(captures, [1, 2]);
   assert.deepEqual(focused, [2]);
   assert.equal(previews['preview:11'], 'old');
 });
@@ -323,9 +333,66 @@ test('改号保留同一页的预览，覆盖、跳转、取消和关闭清理�
   assert.deepEqual(previews, {});
 });
 
+test('快速切换不等待截图，同窗口无需重复聚焦', async () => {
+  const { command, focused, captures, activated, send } = await setup();
+  await command('set1', { id: 11 });
+  await activated({ tabId: 11 });
+  await command('switch1', { id: 11, windowId: 1 });
+  assert.deepEqual(focused, []);
+  await advance(999);
+  assert.deepEqual(captures, []);
+  await send({ command: 'toggle-preview', tabId: 11, value: 'hide' });
+  await advance(1);
+  assert.deepEqual(captures, []);
+});
+
+test('截图尚未返回时仍能跨窗口切换，清空缓存后丢弃在途截图', async () => {
+  const { command, focused, send } = await setup();
+  let finish!: (image: string) => void;
+  const blocked = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const capture = mock.method(chrome.tabs, 'captureVisibleTab', () => blocked);
+  await command('set1', { id: 11 });
+  await advance();
+  assert.equal(capture.mock.callCount(), 1);
+  await command('set2', { id: 22 });
+  await command('switch2', { id: 11, windowId: 1 });
+  assert.deepEqual(focused, [2]);
+  await send({ command: 'purge' });
+  const decode = mock.method(globalThis, 'fetch', () => Promise.reject());
+  finish('data:image/jpeg;base64,');
+  await advance();
+  assert.equal(decode.mock.callCount(), 0);
+  decode.mock.restore();
+});
+
+test('停留一秒后更新截图，返回上一页优先使用历史 ID', async () => {
+  const { command, activated, captures, focused } = await setup();
+  await command('set1', { id: 11 });
+  await activated({ tabId: 11 });
+  await advance(1000);
+  assert.deepEqual(captures, [1]);
+  await activated({ tabId: 22 });
+  const query = mock.method(chrome.tabs, 'query');
+  await command('previous-tab', { id: 22, windowId: 2 });
+  assert.equal(query.mock.callCount(), 0);
+  assert.deepEqual(focused, [1]);
+});
+
 test('发布包与本地安装目录一致，命令说明与编号一致', () => {
   const files = unzipSync(readFileSync('switchTab.zip'));
-  assert.deepEqual(Object.keys(files).sort(), [
+  for (const [path, bytes] of Object.entries(files)) {
+    if (!path.endsWith('.js')) continue;
+    const imports = Buffer.from(bytes)
+      .toString()
+      .matchAll(/['"]\.\/(chunk-[\w-]+\.js)['"]/g);
+    for (const [, file] of imports) assert.ok(files['js/' + file], file);
+  }
+  const fixedFiles = Object.keys(files).filter(
+    (path) => !/^js\/chunk-[\w-]+\.js$/.test(path),
+  );
+  assert.deepEqual(fixedFiles.sort(), [
     '_locales/en/messages.json',
     '_locales/zh_CN/messages.json',
     'icon.png',
@@ -333,6 +400,8 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
     'icon32.png',
     'icon48.png',
     'js/background.js',
+    'js/early.js',
+    'js/model.js',
     'js/popup.js',
     'js/shared.js',
     'manifest.json',
@@ -490,7 +559,7 @@ test('关闭截图清空缓存，禁用后不再采集', async () => {
   assert.deepEqual(previews, {});
   assert.deepEqual(captures, []);
 });
-import { searchRows, running } from '../src/results.js';
+import { loadPinyin, searchRows, running } from '../src/results.js';
 import { defaults, pickerBounds, preferences } from '../src/shared.js';
 import type { Item } from '../src/model.js';
 
@@ -529,12 +598,14 @@ test('搜索优先显示编号页，保留同网址的多个真实标签', () =>
     [1, 2, 3],
   );
 });
-test('中文原始标题与别名均支持全拼和首字母', () => {
+test('中文原始标题与别名均支持全拼和首字母', async () => {
+  await loadPinyin();
   const a = fixture(1, '1');
   for (const q of ['工具', 'gongju', 'gj', 'kaifawendang', 'kfwd'])
     assert.equal(searchRows({ recent: [a], slots: [a] }, q)[0]?.id, 1);
 });
-test('未打开的永久绑定可用别名或网址找到，不匹配的输入不产生结果', () => {
+test('未打开的永久绑定可用别名或网址找到，不匹配的输入不产生结果', async () => {
+  await loadPinyin();
   const saved: Item = {
     key: '7',
     saved: true,
@@ -571,8 +642,10 @@ test('单页隐藏预览清理缓存，并在重新允许前跳过补图', async
   assert.equal(previews['preview:11'], undefined);
   const count = captures.length;
   await send({ command: 'preview', tabId: 11 });
+  await advance();
   assert.equal(captures.length, count);
   await send({ command: 'toggle-preview', tabId: 11, value: 'show' });
+  await advance();
   assert.equal(captures.length, count + 1);
 });
 test('最近打开按创建时间倒序，切回旧标签不改变顺序，替换与关闭同步更新', async () => {
