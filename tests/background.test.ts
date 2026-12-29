@@ -47,7 +47,6 @@ async function setup(supportsTab = false) {
     >();
   const onCommand = event<[string, Partial<chrome.tabs.Tab>?]>();
   const panels: number[] = [];
-  const onCreated = event<[{ id: number; url: string }]>();
   const onRemoved = event<[number]>();
   const onReplaced = event<[number, number]>();
   const onUpdated = event<[number, { status?: string; url?: string }]>();
@@ -126,7 +125,6 @@ async function setup(supportsTab = false) {
       },
     },
     tabs: {
-      onCreated,
       onRemoved,
       onReplaced,
       onUpdated,
@@ -213,7 +211,6 @@ async function setup(supportsTab = false) {
     install: onInstalled.fire,
     entries,
     titles,
-    created: onCreated.fire,
     removed: onRemoved.fire,
     replaced: onReplaced.fire,
     updated: onUpdated.fire,
@@ -515,7 +512,7 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
   assert.ok(manifest.permissions.includes('sidePanel'));
   assert.ok(manifest.permissions.includes('activeTab'));
   assert.ok(manifest.permissions.includes('favicon'));
-  assert.ok(manifest.permissions.includes('sessions'));
+  assert.ok(!manifest.permissions.includes('sessions'));
   assert.equal(manifest.permissions.includes('tabCapture'), false);
   assert.equal(manifest.options_page, 'options.html');
   assert.match(
@@ -665,7 +662,7 @@ test('关闭截图清空缓存，禁用后不再采集', async () => {
   assert.deepEqual(previews, {});
   assert.deepEqual(captures, []);
 });
-import { closedTabs, loadPinyin, searchRows, running } from '../src/results.js';
+import { loadPinyin, searchRows, running } from '../src/results.js';
 import {
   defaults,
   pickerBounds,
@@ -696,34 +693,6 @@ function fixture(
     other: id === 3,
   };
 }
-test('最近关闭只保留前 20 个可单独恢复的页面，搜索保留同网址的不同会话', async () => {
-  await setup();
-  const sessions = Array.from({ length: 25 }, (_, index) => ({
-    lastModified: 100 - index,
-    tab: {
-      ...fixture(index).tab!,
-      url: 'https://example.org/',
-      sessionId: String(index),
-    },
-  }));
-  const rows = closedTabs([
-    { lastModified: 102 },
-    { lastModified: 101, tab: { ...sessions[0].tab, incognito: true } },
-    {
-      lastModified: 100,
-      tab: { ...sessions[0].tab, url: 'chrome-extension://test/picker.html' },
-    },
-    { lastModified: 100, tab: { ...sessions[0].tab, sessionId: undefined } },
-    ...sessions,
-  ]);
-  assert.equal(rows.length, 20);
-  assert.equal(rows[0].sessionId, '0');
-  assert.equal(rows[19].sessionId, '19');
-  assert.ok(rows.every((row) => !row.id && !row.tab));
-  assert.equal(searchRows({ recent: rows, slots: [] }, '开发').length, 20);
-  assert.equal(searchRows({ recent: rows, slots: [] }, 'unknown').length, 0);
-});
-
 test('搜索优先显示编号页，保留同网址的多个真实标签', () => {
   const a = fixture(1, '2'),
     b = fixture(2),
@@ -788,20 +757,16 @@ test('单页隐藏预览清理缓存，并在重新允许前跳过补图', async
   await advance();
   assert.equal(captures.length, count + 1);
 });
-test('最近打开按创建时间倒序，切回旧标签不改变顺序，替换与关闭同步更新', async () => {
-  const { session, created, activated, removed, replaced } = await setup();
-  await created({ id: 11, url: 'https://one.test/' });
-  await created({ id: 22, url: 'https://two.test/' });
-  await created({
-    id: 33,
-    url: 'chrome-extension://test/picker.html?mode=switch',
-  });
+test('最近访问跨窗口去重，替换和关闭同步更新', async () => {
+  const { session, activated, removed, replaced } = await setup();
   await activated({ tabId: 11 });
-  assert.deepEqual(session.opened, [22, 11]);
+  await activated({ tabId: 22 });
+  await activated({ tabId: 11 });
+  assert.deepEqual(session.recent, [11, 22]);
   await replaced(44, 11);
-  assert.deepEqual(session.opened, [22, 44]);
+  assert.deepEqual(session.recent, [44, 22]);
   await removed(22);
-  assert.deepEqual(session.opened, [44]);
+  assert.deepEqual(session.recent, [44]);
 });
 test('旧版外部打开和恢复消息不再触发操作', async () => {
   const { send, urls, focused, bindings } = await setup();

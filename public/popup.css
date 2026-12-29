@@ -789,14 +789,6 @@ footer > span {
     display: block;
   }
 }
-#recent-modes {
-  width: 100%;
-}
-#recent-modes button {
-  font-size: 12px;
-  white-space: normal;
-  line-height: 1.15;
-}
 :is(.cards,.icons) .quick-action {
   position: absolute;
   right: 5px;

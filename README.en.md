@@ -31,8 +31,8 @@ These are suggested bindings. After an upgrade or a conflict, check the actual b
 - Click the toolbar icon or press Alt + S to open or close the side panel in the current window. Use the number buttons at the top to assign or remove a number. Drag a numbered card to swap slots. Right-click a tab to rename, pin, mute, move or close it. Removing a number leaves the page open.
 - The switcher focuses search immediately and waits for IME composition to finish before updating results. Press 1–9 to jump directly. Press **/** or click the search field to start a query with a digit. Before typing, Shift + number assigns a slot and the left and right arrows change sections. Esc exits search first, then closes the window.
 - Search all open tabs and saved slots by title, alias or URL from any section. Chinese titles and aliases support full pinyin and initials. Numbered tabs appear first. Separate tabs with the same URL remain distinct. Use the up and down arrows to select a result and Enter to switch.
-- Open tabs are grouped by window. Sort by tab order, last visit, domain or title.
-- Under Recent, recently opened tabs are ordered by creation time in this extension session. Older tabs appear after them in browser order. Recently closed lists up to 20 individually closed tabs. Search within this list and click or press Enter to restore a tab. Closed windows are excluded.
+- All shows open tabs grouped by window, including sleeping tabs. Sort by tab order, last visit, domain or title.
+- Recent lists other open tabs across windows, most recently visited first. The switcher and side panel start on Numbered if any slots are assigned. Otherwise they start on Recent, so pressing Enter in the switcher returns to the previous open tab.
 - Pinned groups tabs by window in tab order. Playing lists audible tabs by last visit. Use the buttons to unpin, mute or unmute without switching tabs.
 - The switcher and side panel share List, Grid and Icons views. The numbering window always uses a grid. In List view, a switcher at least 720 px wide can show the selected page preview on the right. Settings include system, light and dark themes, a language selector with ten languages and a browser default, and separate window sizes for the two shortcuts.
 
@@ -40,7 +40,7 @@ These are suggested bindings. After an upgrade or a conflict, check the actual b
 
 Ordinary numbers are released when the tab closes. Session data, including previews and temporary aliases, is cleared on browser restart or extension reload or update. To keep a slot, right-click a numbered tab and choose **Save URL to slot**. The full HTTP(S) URL, including query parameters and fragments, is stored locally. Avoid saving sensitive URLs. Private tabs and URLs with embedded credentials are excluded. Selecting a saved slot reuses an exact URL match or opens it on demand.
 
-TabHop uses `sessions` only in Recently closed to list and restore tabs. It does not save a separate copy of the list. TabHop uses `tabs` for tab details, `storage` for settings and session data, `favicon` for site icons, `sidePanel` for the native panel, `contextMenus` for right-click actions and `notifications` for assignment notifications. Access to all sites is optional and requested only when you choose All tabs. TabHop injects no scripts into pages.
+TabHop uses `tabs` for tab details, `storage` for settings and session data, `favicon` for site icons, `sidePanel` for the native panel, `contextMenus` for right-click actions and `notifications` for assignment notifications. Access to all sites is optional and requested only when you choose All tabs. TabHop injects no scripts into pages.
 
 Under Settings → Privacy → Automatic screenshots, choose Off, Numbered tabs only (default), or All tabs. Numbered tabs use temporary `activeTab` access. Declining the all-sites permission leaves the previous scope unchanged. Leaving All tabs releases that permission and clears the preview cache.
 

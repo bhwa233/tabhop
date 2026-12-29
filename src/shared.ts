@@ -5,13 +5,11 @@ export type Session = {
   bindings: Bindings;
   aliases: Record<number, string>;
   recent: number[];
-  opened: number[];
 };
 export const initial: Session = {
   bindings: {},
   aliases: {},
   recent: [],
-  opened: [],
 };
 export const defaults = {
   layout: 'list',

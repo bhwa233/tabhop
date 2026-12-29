@@ -71,27 +71,3 @@ export function searchRows(
     )
     .map((hit) => hit.row);
 }
-
-export function closedTabs(sessions: chrome.sessions.Session[]): Item[] {
-  const rows: Item[] = [];
-  const extension = chrome.runtime.getURL('');
-  for (const { tab } of sessions) {
-    if (
-      !tab?.sessionId ||
-      !tab.url ||
-      tab.incognito ||
-      tab.url.startsWith(extension)
-    )
-      continue;
-    rows.push({
-      sessionId: tab.sessionId,
-      name: tab.title || tab.url,
-      url: tab.url,
-      alias: '',
-      key: '',
-      saved: false,
-    });
-    if (rows.length === 20) break;
-  }
-  return rows;
-}

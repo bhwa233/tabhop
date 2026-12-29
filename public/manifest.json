@@ -15,7 +15,6 @@
     "notifications",
     "storage",
     "tabs",
-    "sessions",
     "activeTab",
     "favicon",
     "contextMenus",

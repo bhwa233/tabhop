@@ -16,7 +16,6 @@ import {
   Pencil,
   Pin,
   PinOff,
-  RotateCcw,
   Volume2,
   VolumeX,
   X,
@@ -189,11 +188,7 @@ function Status({ row }: { row: Item }) {
   return (
     <span className="status">
       {row.saved && <Link2 aria-label={t('saved')} />}
-      {row.sessionId ? (
-        <RotateCcw aria-label={t('restoreTab')} />
-      ) : (
-        !tab && t('closed')
-      )}
+      {!tab && t('closed')}
       {row.other && <ArrowUpRight aria-label={t('otherWindow')} />}
       {tab && data.prefs.status && (
         <>
@@ -302,12 +297,7 @@ export const TabRow = memo(function TabRow({
         aria-label={name}
         aria-current={selected ? 'page' : undefined}
         onClick={(e) => {
-          if (
-            !row.sessionId &&
-            !picker &&
-            (e.target as Element).closest('.name') &&
-            e.detail
-          ) {
+          if (!picker && (e.target as Element).closest('.name') && e.detail) {
             // 标题支持双击改名，只有点标题文字需要区分单击与双击。
             clearTimeout(timer.current);
             if (e.detail === 1) timer.current = setTimeout(jump, 300);
@@ -379,7 +369,6 @@ export const TabRow = memo(function TabRow({
     </div>
   );
 
-  if (row.sessionId) return item;
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{item}</ContextMenuTrigger>

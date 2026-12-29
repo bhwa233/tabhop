@@ -482,12 +482,10 @@ async function forgetClosed(s: State, id: number, replacement?: number) {
       v !== id ? [v] : replacement === undefined ? [] : [replacement],
     );
   s.recent = replaceId(s.recent);
-  s.opened = replaceId(s.opened);
   await chrome.storage.session.set({
     bindings: s.bindings,
     aliases: s.aliases,
     recent: s.recent,
-    opened: s.opened,
   });
 }
 
@@ -501,16 +499,6 @@ async function record(s: State, tab: chrome.tabs.Tab) {
   if (canPreview(s, id)) schedulePreview(id, false, 1000);
 }
 
-// 记录创建顺序，激活、导航和跨窗口移动不改变顺序。
-chrome.tabs.onCreated.addListener((tab) => {
-  if (!usable(tab)) return;
-  const id = tab.id!;
-  return serial(async (s) => {
-    await chrome.storage.session.set({
-      opened: [id, ...s.opened.filter((v) => v !== id)],
-    });
-  });
-});
 chrome.tabs.onRemoved.addListener((id) => serial((s) => forgetClosed(s, id)));
 chrome.tabs.onReplaced.addListener((next, old) =>
   serial((s) => forgetClosed(s, old, next)),

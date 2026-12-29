@@ -44,7 +44,6 @@ export function closePanel() {
 
 export type Item = {
   key: string;
-  sessionId?: string;
   id?: number;
   tab?: chrome.tabs.Tab;
   name: string;
@@ -71,7 +70,7 @@ export async function readModel() {
     chrome.tabs.query({}),
     currentWindow,
   ]);
-  const { bindings, aliases, recent, opened } = session;
+  const { bindings, aliases, recent } = session;
   const { saved, prefs, locale, messages } = local;
   const tabs = all.filter(usable);
   const ordered = byRecency(tabs, recent);
@@ -95,7 +94,6 @@ export async function readModel() {
       other: tab.windowId !== (active?.windowId ?? windowId),
     };
   });
-  const openedIds = new Set(opened);
   const byId = new Map(items.map((row) => [row.id!, row]));
   const slots: Item[] = [];
   for (const key of keys) {
@@ -117,10 +115,6 @@ export async function readModel() {
     items,
     slots,
     current: byId.get(active?.id!),
-    opened: [
-      ...opened.flatMap((id) => byId.get(id) ?? []),
-      ...items.filter((row) => !openedIds.has(row.id!)),
-    ],
     recent: ordered.map((tab) => byId.get(tab.id!)!),
   };
 }
