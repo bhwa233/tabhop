@@ -44,6 +44,7 @@ export function closePanel() {
 
 export type Item = {
   key: string;
+  sessionId?: string;
   id?: number;
   tab?: chrome.tabs.Tab;
   name: string;

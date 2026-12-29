@@ -1,3 +1,4 @@
+import { useClosedTabs } from './use-closed-tabs';
 import { loadPinyin, running, searchRows } from './results';
 import {
   Fragment,
@@ -16,6 +17,10 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import {
   AppWindow,
+  Hash,
+  History,
+  Pin,
+  Volume2,
   Sun,
   Moon,
   ArrowDownUp,
@@ -108,6 +113,15 @@ function watchWidth(listener: () => void) {
   wideWindow.addEventListener('change', listener);
   return () => wideWindow.removeEventListener('change', listener);
 }
+const categoryIcons = {
+  numbered: Hash,
+  running: AppWindow,
+  recent: History,
+  pinned: Pin,
+  playing: Volume2,
+};
+type Category = keyof typeof categoryIcons;
+const categories = Object.keys(categoryIcons) as Category[];
 const getData = () => data;
 function App({
   initialQuery,
@@ -118,16 +132,26 @@ function App({
 }) {
   const model = useSyncExternalStore(subscribe, getData);
   const { prefs, slots, items, current, locale } = model;
-  const [mode, setMode] = useState(
+  const [mode, setMode] = useState<Category>(
     switching && !slots.length ? 'running' : 'numbered',
   );
+  const [recentMode, setRecentMode] = useState('opened');
+  const closed = mode === 'recent' && recentMode === 'closed';
+  const { rows: history, failed } = useClosedTabs(closed);
   const [query, setQuery] = useState(initialQuery);
   const [cursor, setCursor] = useState(initialQuery ? 0 : -1);
   const [settings, setSettings] = useState(false);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [error, setError] = useState('');
   const positions = useRef<Record<string, number>>({});
-  const section = settings ? 'settings' : query.trim() ? 'search' : mode;
+  const activeSection = mode === 'recent' ? recentMode : mode;
+  const section = settings
+    ? 'settings'
+    : query.trim()
+      ? closed
+        ? 'closed-search'
+        : 'search'
+      : activeSection;
   useEffect(() => {
     const list =
       switching && !settings ? document.getElementById('list') : null;
@@ -157,7 +181,31 @@ function App({
   const labels = {
     numbered: t('numbered'),
     running: t('openTabs'),
-    opened: t('recentlyOpened'),
+    recent: t('recent'),
+    pinned: t('pinned'),
+    playing: t('playing'),
+  };
+  const pinned = useMemo(
+    () =>
+      items
+        .filter((r) => r.tab?.pinned)
+        .sort(
+          (a, b) =>
+            Number(a.other) - Number(b.other) ||
+            a.tab!.windowId - b.tab!.windowId ||
+            a.tab!.index - b.tab!.index,
+        ),
+    [items],
+  );
+  const playing = useMemo(
+    () => model.recent.filter((r) => r.tab?.audible),
+    [model.recent],
+  );
+  const counts: Partial<Record<Category, number>> = {
+    numbered: slots.length,
+    running: items.length,
+    pinned: pinned.length,
+    playing: playing.length,
   };
   const q = query.trim().toLowerCase();
   const layout = prefs.layout;
@@ -165,24 +213,32 @@ function App({
   const needsPinyin =
     !phonetic &&
     /^[a-z]+$/.test(q) &&
-    [...items, ...slots].some((row) =>
+    (closed ? (history ?? []) : [...items, ...slots]).some((row) =>
       /[\u3400-\u9fff]/.test(row.name + (row.tab?.title || '')),
     );
   useEffect(() => {
     if (needsPinyin && !phonetic)
       void loadPinyin().then(() => setPhonetic(true));
   }, [needsPinyin, phonetic]);
-  const results = useMemo(
-    () =>
-      q
-        ? searchRows(model, q)
-        : mode === 'numbered'
-          ? slots
-          : mode === 'opened'
-            ? model.opened
-            : running(model),
-    [model, mode, q, phonetic],
-  );
+  const results = useMemo(() => {
+    if (closed)
+      return q
+        ? searchRows({ recent: history ?? [], slots: [] }, q)
+        : (history ?? []);
+    if (q) return searchRows(model, q);
+    switch (mode) {
+      case 'numbered':
+        return slots;
+      case 'recent':
+        return model.opened;
+      case 'pinned':
+        return pinned;
+      case 'playing':
+        return playing;
+      default:
+        return running(model);
+    }
+  }, [model, mode, q, phonetic, closed, history, pinned, playing]);
   const wide = useSyncExternalStore(watchWidth, () => wideWindow.matches);
   const split =
     switching &&
@@ -196,12 +252,22 @@ function App({
 
   const windows = [...new Set(items.map((r) => r.tab!.windowId))];
   function heading(row: Item) {
+    if (closed) return '';
     if (q) return row.key ? labels.numbered : labels.running;
-    if (mode === 'running' && row.tab)
+    if ((mode === 'running' || mode === 'pinned') && row.tab)
       return row.other
         ? t('windowPrefix') + (windows.indexOf(row.tab.windowId) + 1)
         : t('currentWindow');
     return '';
+  }
+  function emptyTitle() {
+    if (closed && failed) return t('sessionsFailed');
+    if (q) return t('noMatchingTabs');
+    if (closed) return t('noClosedTabs');
+    if (mode === 'pinned') return t('noPinnedTabs');
+    if (mode === 'playing') return t('noPlayingTabs');
+    if (mode === 'numbered') return t('noNumberedTabs');
+    return t('noOpenTabs');
   }
   const title = assigning
     ? t('assignTabNumber')
@@ -260,10 +326,19 @@ function App({
   }
   const jump = useCallback(
     (row: Item) => {
-      if (row.key) void run('switch' + row.key);
+      if (row.sessionId) {
+        setError('');
+        void chrome.sessions
+          .restore(row.sessionId)
+          .then(() => {
+            if (picker) window.close();
+            else if (panel && prefs.closeAfter) void closePanel();
+          })
+          .catch(() => setError(t('restoreFailed')));
+      } else if (row.key) void run('switch' + row.key);
       else void run('activate', row.id);
     },
-    [run],
+    [run, prefs.closeAfter],
   );
   useLayoutEffect(() => {
     function handleDigit(digit: string, shiftKey: boolean) {
@@ -319,14 +394,12 @@ function App({
         ['ArrowLeft', 'ArrowRight'].includes(e.key)
       ) {
         e.preventDefault();
-        const modes = ['numbered', 'running', 'opened'];
-        setMode(
-          modes[
-            (modes.indexOf(mode) +
-              (e.key === 'ArrowRight' ? 1 : modes.length - 1)) %
-              modes.length
-          ],
-        );
+        const step = e.key === 'ArrowRight' ? 1 : -1;
+        const next =
+          (categories.indexOf(mode) + step + categories.length) %
+          categories.length;
+        setMode(categories[next]);
+        setError('');
         setCursor(-1);
         return;
       }
@@ -549,7 +622,9 @@ function App({
         value={draft ?? query}
         autoComplete="off"
         spellCheck={false}
-        placeholder={t('searchTabsUrlsOrAliases')}
+        placeholder={
+          closed ? t('recentlyClosed') : t('searchTabsUrlsOrAliases')
+        }
         aria-label={t('searchTabs')}
         onChange={(e) => {
           if (composing.current) setDraft(e.target.value);
@@ -578,21 +653,41 @@ function App({
     <Tabs
       value={mode}
       onValueChange={(value) => {
-        setMode(value);
+        setMode(value as Category);
         commitSearch('');
         if (switching) search.current?.focus();
       }}
     >
       <TabsList id="modes">
-        <TabsTrigger value="numbered" data-mode="numbered">
-          {t('numbered')} {slots.length}
-        </TabsTrigger>
-        <TabsTrigger value="running" data-mode="running">
-          {labels.running}
-        </TabsTrigger>
-        <TabsTrigger value="opened" data-mode="opened">
-          {labels.opened}
-        </TabsTrigger>
+        {categories.map((value) => {
+          const Icon = categoryIcons[value];
+          const extra = value === 'pinned' || value === 'playing';
+          const label = labels[value];
+          const title =
+            counts[value] === undefined
+              ? label
+              : label + ' (' + counts[value] + ')';
+          return (
+            <TabsTrigger
+              key={value}
+              value={value}
+              data-mode={value}
+              title={title}
+              aria-label={title}
+            >
+              <Icon
+                className={cn(
+                  !extra && 'compact-icon',
+                  value === 'playing' && playing.length > 0 && 'text-blue-500',
+                )}
+              />
+              <span className={extra ? 'extra-label' : undefined}>
+                {label}
+                {value === 'numbered' && ' ' + slots.length}
+              </span>
+            </TabsTrigger>
+          );
+        })}
       </TabsList>
     </Tabs>
   );
@@ -768,6 +863,25 @@ function App({
                 {layoutMenu}
               </div>
             </div>
+            {mode === 'recent' && (!q || closed) && (
+              <Tabs
+                value={recentMode}
+                onValueChange={(value) => {
+                  setRecentMode(value);
+                  commitSearch('');
+                  if (switching) search.current?.focus();
+                }}
+              >
+                <TabsList variant="line" id="recent-modes">
+                  <TabsTrigger value="opened">
+                    {t('recentlyOpened')}
+                  </TabsTrigger>
+                  <TabsTrigger value="closed">
+                    {t('recentlyClosed')}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
           </section>
         )}
         {error && (
@@ -824,12 +938,24 @@ function App({
           <div className={cn('results', split && 'split')}>
             <div id="list" className={cn(layout, prefs.size)}>
               {results.map((row, i) => (
-                <Fragment key={row.id ?? 'saved' + row.key}>
+                <Fragment
+                  key={
+                    row.id ??
+                    (row.sessionId
+                      ? 'session' + row.sessionId
+                      : 'saved' + row.key)
+                  }
+                >
                   {heading(row) &&
                     (i === 0 || heading(row) !== heading(results[i - 1])) && (
                       <h3 className="section-title">{heading(row)}</h3>
                     )}
                   <TabRow
+                    action={
+                      !q && (mode === 'playing' || mode === 'pinned')
+                        ? mode
+                        : undefined
+                    }
                     row={row}
                     shortcut={shortcuts['switch' + row.key]}
                     point={split ? setCursor : undefined}
@@ -844,19 +970,13 @@ function App({
                   />
                 </Fragment>
               ))}
-              {!results.length && (
+              {!results.length && (!closed || history || failed) && (
                 <Empty className="col-span-full border border-dashed">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       {q ? <Search /> : <AppWindow />}
                     </EmptyMedia>
-                    <EmptyTitle>
-                      {q
-                        ? t('noMatchingTabs')
-                        : mode === 'running' || mode === 'opened'
-                          ? t('noOpenTabs')
-                          : t('noNumberedTabs')}
-                    </EmptyTitle>
+                    <EmptyTitle>{emptyTitle()}</EmptyTitle>
                     <EmptyDescription>
                       {q
                         ? t('searchHint')

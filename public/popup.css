@@ -759,3 +759,51 @@ footer > span {
 #early-search[hidden] + svg {
   display: none;
 }
+
+#modes .compact-icon {
+  display: none;
+}
+@media (max-width: 680px) {
+  #modes:not(:lang(zh)) .extra-label {
+    display: none;
+  }
+}
+@media (max-width: 450px) {
+  #modes .extra-label {
+    display: none;
+  }
+}
+@media (max-width: 470px) {
+  #modes:not(:lang(zh)) span {
+    display: none;
+  }
+  #modes:not(:lang(zh)) .compact-icon {
+    display: block;
+  }
+}
+@media (max-width: 315px) {
+  #modes span {
+    display: none;
+  }
+  #modes .compact-icon {
+    display: block;
+  }
+}
+#recent-modes {
+  width: 100%;
+}
+#recent-modes button {
+  font-size: 12px;
+  white-space: normal;
+  line-height: 1.15;
+}
+:is(.cards,.icons) .quick-action {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+:is(.cards,.icons) .quick-action + .remove {
+  top: 32px;
+}

@@ -1,7 +1,7 @@
 {
   "name": "TabHop",
   "description": "__MSG_description__",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "manifest_version": 3,
   "minimum_chrome_version": "102",
   "icons": {
@@ -15,6 +15,7 @@
     "notifications",
     "storage",
     "tabs",
+    "sessions",
     "activeTab",
     "favicon",
     "contextMenus",

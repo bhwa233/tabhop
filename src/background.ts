@@ -642,11 +642,20 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
     return;
   }
   if (command === 'open-side-panel') return togglePanel(tab);
-  if (!usable(tab)) return;
   if (command === 'assign-number' || command === 'switch-number') {
-    await picker(tab, command === 'assign-number' ? 'assign' : 'switch');
+    const mode = command === 'assign-number' ? 'assign' : 'switch';
+    if (usable(tab)) return picker(tab, mode);
+    const url = tab.url || tab.pendingUrl;
+    if (
+      tab.id !== undefined &&
+      url?.startsWith(chrome.runtime.getURL('picker.html') + '?') &&
+      new URL(url).searchParams.get('mode') === mode
+    ) {
+      await chrome.tabs.remove(tab.id);
+    }
     return;
   }
+  if (!usable(tab)) return;
   return perform({ command, tabId: tab.id, focusedWindow: tab.windowId }).catch(
     (e) => notify(e.message),
   );

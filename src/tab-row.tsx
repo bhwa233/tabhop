@@ -15,6 +15,8 @@ import {
   Moon,
   Pencil,
   Pin,
+  PinOff,
+  RotateCcw,
   Volume2,
   VolumeX,
   X,
@@ -169,6 +171,7 @@ export function dropSlot(key: string, run: Run) {
   };
 }
 type RowProps = {
+  action?: 'playing' | 'pinned';
   shortcut?: string;
   point?: (index: number) => void;
   index: number;
@@ -186,7 +189,11 @@ function Status({ row }: { row: Item }) {
   return (
     <span className="status">
       {row.saved && <Link2 aria-label={t('saved')} />}
-      {!tab && t('closed')}
+      {row.sessionId ? (
+        <RotateCcw aria-label={t('restoreTab')} />
+      ) : (
+        !tab && t('closed')
+      )}
       {row.other && <ArrowUpRight aria-label={t('otherWindow')} />}
       {tab && data.prefs.status && (
         <>
@@ -247,6 +254,7 @@ export function Visual({ row }: { row: Item }) {
   );
 }
 export const TabRow = memo(function TabRow({
+  action,
   row,
   index,
   point,
@@ -294,7 +302,12 @@ export const TabRow = memo(function TabRow({
         aria-label={name}
         aria-current={selected ? 'page' : undefined}
         onClick={(e) => {
-          if (!picker && (e.target as Element).closest('.name') && e.detail) {
+          if (
+            !row.sessionId &&
+            !picker &&
+            (e.target as Element).closest('.name') &&
+            e.detail
+          ) {
             // 标题支持双击改名，只有点标题文字需要区分单击与双击。
             clearTimeout(timer.current);
             if (e.detail === 1) timer.current = setTimeout(jump, 300);
@@ -330,6 +343,27 @@ export const TabRow = memo(function TabRow({
             shortcut && <Kbd>{shortcut}</Kbd>
           ))}
       </button>
+      {action && id !== undefined && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="quick-action"
+          title={
+            action === 'pinned' ? t('unpin') : muted ? t('unmute') : t('mute')
+          }
+          onClick={() =>
+            void apply(
+              chrome.tabs.update(
+                id,
+                action === 'pinned' ? { pinned: false } : { muted: !muted },
+              ),
+            )
+          }
+        >
+          {action === 'pinned' ? <PinOff /> : muted ? <Volume2 /> : <VolumeX />}
+        </Button>
+      )}
       {!picker && key && (
         <Button
           type="button"
@@ -345,6 +379,7 @@ export const TabRow = memo(function TabRow({
     </div>
   );
 
+  if (row.sessionId) return item;
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{item}</ContextMenuTrigger>

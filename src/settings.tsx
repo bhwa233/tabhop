@@ -52,6 +52,7 @@ export function Settings({
   const [denied, setDenied] = useState(false);
   async function changeScope(scope: string) {
     setDenied(false);
+    setCleared(false);
     if (
       scope === 'all' &&
       !(await chrome.permissions.request(previewPermission).catch(() => false))
@@ -283,6 +284,7 @@ export function Settings({
                 </FieldLabel>
                 <select
                   id="capture"
+                  aria-describedby="capture-info"
                   className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                   value={
                     !prefs.capture ? 'off' : prefs.allTabs ? 'all' : 'numbered'
@@ -299,23 +301,39 @@ export function Settings({
                   {t('permissionDenied')}
                 </p>
               )}
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {t('privacyHint')}
-              </p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={async () => {
-                  if (await run('purge')) setCleared(true);
-                }}
+              <div
+                id="capture-info"
+                className="space-y-1 text-xs leading-relaxed text-muted-foreground"
               >
-                {cleared ? (
-                  <Check data-icon="inline-start" />
-                ) : (
-                  <Trash2 data-icon="inline-start" />
-                )}
-                {cleared ? t('clearedClearAgain') : t('clearPreviews')}
-              </Button>
+                <p>{t('capturePurpose')}</p>
+                <p className="text-foreground" aria-live="polite">
+                  {t(
+                    !prefs.capture
+                      ? 'captureOff'
+                      : prefs.allTabs
+                        ? 'captureAll'
+                        : 'captureNumbered',
+                  )}
+                </p>
+                {prefs.capture && <p>{t('privacyHint')}</p>}
+              </div>
+              {prefs.capture && (
+                <Button
+                  className="h-auto whitespace-normal"
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    if (await run('purge')) setCleared(true);
+                  }}
+                >
+                  {cleared ? (
+                    <Check data-icon="inline-start" />
+                  ) : (
+                    <Trash2 data-icon="inline-start" />
+                  )}
+                  {cleared ? t('clearedClearAgain') : t('clearPreviews')}
+                </Button>
+              )}
             </FieldSet>
             <Separator />
             <div className="flex justify-between items-center text-muted-foreground text-xs">

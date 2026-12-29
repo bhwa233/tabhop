@@ -45,7 +45,7 @@ async function setup(supportsTab = false) {
         (reply: { ok: boolean }) => void,
       ]
     >();
-  const onCommand = event<[string, { id: number; windowId?: number }?]>();
+  const onCommand = event<[string, Partial<chrome.tabs.Tab>?]>();
   const panels: number[] = [];
   const onCreated = event<[{ id: number; url: string }]>();
   const onRemoved = event<[number]>();
@@ -515,6 +515,7 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
   assert.ok(manifest.permissions.includes('sidePanel'));
   assert.ok(manifest.permissions.includes('activeTab'));
   assert.ok(manifest.permissions.includes('favicon'));
+  assert.ok(manifest.permissions.includes('sessions'));
   assert.equal(manifest.permissions.includes('tabCapture'), false);
   assert.equal(manifest.options_page, 'options.html');
   assert.match(
@@ -525,7 +526,7 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
   assert.deepEqual(files['sidepanel.html'], files['picker.html']);
   assert.equal(manifest.optional_permissions, undefined);
   assert.equal(manifest.name, 'TabHop');
-  for (const permission of ['bookmarks', 'sessions', 'search', 'history'])
+  for (const permission of ['bookmarks', 'search', 'history'])
     assert.ok(!manifest.permissions.includes(permission));
   for (const size of [16, 32, 48, 128]) {
     const icon = manifest.icons[size];
@@ -545,7 +546,7 @@ test('发布包与本地安装目录一致，命令说明与编号一致', () =>
     ).length,
     4,
   );
-  assert.equal(manifest.version, '2.1.2');
+  assert.equal(manifest.version, '2.2.0');
   const messages = nativeLocales.map((locale) =>
     JSON.parse(
       Buffer.from(files['_locales/' + locale + '/messages.json']).toString(),
@@ -664,7 +665,7 @@ test('关闭截图清空缓存，禁用后不再采集', async () => {
   assert.deepEqual(previews, {});
   assert.deepEqual(captures, []);
 });
-import { loadPinyin, searchRows, running } from '../src/results.js';
+import { closedTabs, loadPinyin, searchRows, running } from '../src/results.js';
 import {
   defaults,
   pickerBounds,
@@ -695,6 +696,34 @@ function fixture(
     other: id === 3,
   };
 }
+test('最近关闭只保留前 20 个可单独恢复的页面，搜索保留同网址的不同会话', async () => {
+  await setup();
+  const sessions = Array.from({ length: 25 }, (_, index) => ({
+    lastModified: 100 - index,
+    tab: {
+      ...fixture(index).tab!,
+      url: 'https://example.org/',
+      sessionId: String(index),
+    },
+  }));
+  const rows = closedTabs([
+    { lastModified: 102 },
+    { lastModified: 101, tab: { ...sessions[0].tab, incognito: true } },
+    {
+      lastModified: 100,
+      tab: { ...sessions[0].tab, url: 'chrome-extension://test/picker.html' },
+    },
+    { lastModified: 100, tab: { ...sessions[0].tab, sessionId: undefined } },
+    ...sessions,
+  ]);
+  assert.equal(rows.length, 20);
+  assert.equal(rows[0].sessionId, '0');
+  assert.equal(rows[19].sessionId, '19');
+  assert.ok(rows.every((row) => !row.id && !row.tab));
+  assert.equal(searchRows({ recent: rows, slots: [] }, '开发').length, 20);
+  assert.equal(searchRows({ recent: rows, slots: [] }, 'unknown').length, 0);
+});
+
 test('搜索优先显示编号页，保留同网址的多个真实标签', () => {
   const a = fixture(1, '2'),
     b = fixture(2),
@@ -828,6 +857,28 @@ test('两种小窗在创建时传入首屏主题与语言', async () => {
       assert.equal(params.get('mode'), mode);
     }
   }
+});
+
+test('再次触发对应快捷键只关闭当前模式的小窗', async () => {
+  const { command } = await setup();
+  const removed: number[] = [];
+  Object.assign(chrome.runtime, {
+    getURL: (path: string) => 'chrome-extension://test/' + path,
+  });
+  Object.assign(chrome.tabs, {
+    remove: async (id: number) => removed.push(id),
+  });
+  const url = chrome.runtime.getURL('picker.html?origin=11&mode=');
+  const tab = { id: 22, windowId: 2, url: url + 'switch' };
+  await command('assign-number', tab);
+  await command('switch-number', {
+    ...tab,
+    url: chrome.runtime.getURL('options.html?mode=switch'),
+  });
+  assert.deepEqual(removed, []);
+  await command('switch-number', tab);
+  await command('assign-number', { id: 23, pendingUrl: url + 'assign' });
+  assert.deepEqual(removed, [22, 23]);
 });
 
 test('窗口位置超出屏幕时，重试由浏览器决定位置', async () => {
