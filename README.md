@@ -1,4 +1,4 @@
-# TabHop 2.2.0
+# TabHop 2.2.1
 
 简体中文 · [English](README.en.md)
 
@@ -81,7 +81,7 @@ pnpm build
 pnpm test
 ```
 
-- `pnpm build` 编译 TypeScript，生成可加载目录 `switchTab/`、带版本号的 `dist/TabHop-2.2.0.zip` 和内容相同的 `switchTab.zip`。修改源码并重新构建后，在扩展管理页重新加载。
+- `pnpm build` 编译 TypeScript，生成可加载目录 `switchTab/`、带版本号的 `dist/TabHop-2.2.1.zip` 和内容相同的 `switchTab.zip`。修改源码并重新构建后，在扩展管理页重新加载。
 - `pnpm test` 会先构建，再运行编号、角标、窗口切换和打包一致性测试。
 - 版本号以 `public/manifest.json` 为准。生成的目录和 ZIP 不提交到 Git，GitHub Actions 在测试通过后提供 ZIP。
 
@@ -89,6 +89,6 @@ pnpm test
 
 ## 商店链接
 
-商店版本可能落后于仓库代码。安装 2.2.0 前请核对商店显示的版本，或使用本地构建包。
+商店版本可能落后于仓库代码。安装 2.2.1 前请核对商店显示的版本，或使用本地构建包。
 
 [Chrome Web Store](https://chromewebstore.google.com/detail/switchtab/imlemoadabijcdannogngemddopdecpf) · [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/quicktoggletab/fgpopcignfobonnfhlfnafdkdmjiemag)
